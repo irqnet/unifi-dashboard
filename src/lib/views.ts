@@ -185,8 +185,35 @@ export interface DashboardPayload {
   /** IDs of ungrouped switches/APs (empty if hidden in the admin area) */
   ungroupedSwitches: string[];
   ungroupedAps: string[];
+  /** Data for the "WAN usage by network" tile */
+  wanSplit?: WanSplitView;
   /** Set when the response is restricted to a status page */
   statusPage?: StatusPageInfo;
+}
+
+/**
+ * Where WAN traffic outside the shown groups comes from. ungrouped = networks without a group,
+ * hidden = hidden networks/groups, outside = networks not on this status page,
+ * unassigned = clients without a known network, vpn = VPN networks.
+ */
+export type WanOtherKind = 'ungrouped' | 'hidden' | 'outside' | 'unassigned' | 'vpn';
+
+export interface WanOtherBucket {
+  kind: WanOtherKind;
+  down: number;
+  up: number;
+  /** Network names with traffic, busiest first (admins only) */
+  names: string[];
+}
+
+export interface WanSplitView {
+  /** gateway = byte counters per network on the gateway, clients = sum of the client rates */
+  source: 'gateway' | 'clients';
+  /** [down, up] per group ID from that source */
+  groups: Record<string, [number, number]>;
+  buckets: WanOtherBucket[];
+  /** Show the "Other / gateway" row (admin setting) */
+  showOther: boolean;
 }
 
 export interface StatusPageInfo {
@@ -230,6 +257,33 @@ export interface AdminWan {
   quotaGb: number | null;
   /** Day of the month on which the allowance resets (1–28) */
   cycleDay: number;
+}
+
+/** Admin diagnosis: where WAN traffic outside the groups comes from (live, latest poll). */
+export interface AdminWanDiagnosis {
+  /** The gateway delivers byte counters per network */
+  gatewayCounters: boolean;
+  /** Source currently used for the tile */
+  source: 'gateway' | 'clients';
+  wan: { down: number; up: number };
+  /** WAN traffic that the shown groups account for (same source as the tile) */
+  groups: { down: number; up: number };
+  networks: {
+    id: string;
+    name: string;
+    vlan: number | null;
+    /** group = in a group shown on the dashboard */
+    kind: 'group' | 'ungrouped' | 'hidden' | 'vpn';
+    group: string | null;
+    clientDown: number;
+    clientUp: number;
+    clients: number;
+    gatewayDown: number | null;
+    gatewayUp: number | null;
+  }[];
+  unassigned: { down: number; up: number; clients: number };
+  /** Busiest clients outside the shown groups */
+  clients: { name: string; ip: string | null; mac: string; network: string | null; wired: boolean; down: number; up: number }[];
 }
 
 export interface AdminNetwork {

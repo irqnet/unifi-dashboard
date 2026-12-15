@@ -162,7 +162,7 @@ export function Dashboard({
         h: 2,
         section: 'wan',
         fullBelowLg: true,
-        render: () => <WanSplitPanel wan={data.wan} links={links} groups={data.groups} />,
+        render: () => <WanSplitPanel wan={data.wan} links={links} groups={data.groups} split={data.wanSplit} />,
       });
     }
     const inNet = (tile: TileDef): TileDef => ({ ...tile, section: 'net' });

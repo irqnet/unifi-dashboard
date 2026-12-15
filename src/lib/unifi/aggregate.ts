@@ -9,6 +9,7 @@ import type {
   AdminDevice,
   AdminNetwork,
   AdminWan,
+  AdminWanDiagnosis,
   DeviceGroupView,
   ApView,
   ClientCounts,
@@ -28,6 +29,7 @@ import type {
 import { CONTROLLER_ERROR } from '../views';
 import { clientRates, getPoller, type Sample } from './poller';
 import { findActiveWan, wanKey } from './wan';
+import { computeWanSplit, VPN_PURPOSES } from './wanSplit';
 
 export { findActiveWan };
 import type { RawDevice, RawNetwork } from './types';
@@ -500,6 +502,19 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
     uptime: num(gwDev?.uptime) ?? num(gwStats?.uptime),
   };
 
+  const wanSplit = computeWanSplit({
+    networks: data.networks,
+    clientRates: latest?.nets ?? {},
+    gatewayRates: st.gwRates,
+    preferGateway: settings.wanSplitSource === 'auto',
+    groups: groupViews.map((g) => ({ id: g.id, networkIds: g.networkIds })),
+    hiddenNets: new Set([...hiddenGroupNets, ...data.networks.filter((n) => netSettings.get(n._id)?.hidden).map((n) => n._id)]),
+    groupedNets: grouped,
+    scoped: !!scope,
+    withNames: isAdmin && !scope,
+    showOther: settings.showWanOther,
+  });
+
   const allRows = Array.from(clientsByNet.values()).flat();
   const allCounts = scope ? counts(allRows) : counts(data.clients.map((c) => ({ wired: !!c.is_wired }) as ClientRow));
 
@@ -538,6 +553,7 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
       deviceGroups,
       ungroupedSwitches: [],
       ungroupedAps: [],
+      wanSplit: scope.page.showWan ? wanSplit : undefined,
       statusPage: {
         slug: scope.page.slug,
         title: scope.page.title,
@@ -575,6 +591,7 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
     deviceGroups,
     ungroupedSwitches,
     ungroupedAps,
+    wanSplit,
   };
 }
 
@@ -600,6 +617,79 @@ export async function buildAdminNetworks(site: string): Promise<{ networks: Admi
     groupId: groupOf.get(n._id) ?? null,
   }));
   return { networks, error: st.error };
+}
+
+/** Live diagnosis of the "Other / gateway" row for the admin area. */
+export async function buildWanDiagnosis(site: string): Promise<AdminWanDiagnosis> {
+  const poller = getPoller();
+  await poller.ensureStarted();
+  const st = poller.getState(site);
+  if (!st.data) await poller.pollSite(site);
+  const data = st.data ?? { devices: [], clients: [], networks: [], health: [] };
+  const latest = st.history.toArray().at(-1);
+  const settings = getSettings();
+  const netSettings = listNetworkSettings(site);
+  const groups = listGroups(site);
+  const groupName = new Map<string, string>();
+  const shownGroupNets = new Set<string>();
+  for (const g of groups) {
+    for (const id of g.networkIds) {
+      groupName.set(id, g.name);
+      if (!g.hidden && !netSettings.get(id)?.hidden) shownGroupNets.add(id);
+    }
+  }
+  const gatewayCounters = Object.keys(st.gwRates).length > 0;
+  const useGateway = gatewayCounters && settings.wanSplitSource === 'auto';
+  const nets = data.networks.filter((n) => n.enabled !== false && n.purpose !== 'wan');
+  const networks: AdminWanDiagnosis['networks'] = nets
+    .map((n) => {
+      const c = latest?.nets[n._id];
+      const g = st.gwRates[n._id];
+      const kind: AdminWanDiagnosis['networks'][number]['kind'] = VPN_PURPOSES.has(n.purpose ?? '')
+        ? 'vpn'
+        : shownGroupNets.has(n._id)
+          ? 'group'
+          : groupName.has(n._id) || netSettings.get(n._id)?.hidden
+            ? 'hidden'
+            : 'ungrouped';
+      return {
+        id: n._id,
+        name: n.name,
+        vlan: vlanOf(n),
+        kind,
+        group: groupName.get(n._id) ?? null,
+        clientDown: c?.[0] ?? 0,
+        clientUp: c?.[1] ?? 0,
+        clients: c?.[2] ?? 0,
+        gatewayDown: g ? g[0] : null,
+        gatewayUp: g ? g[1] : null,
+      };
+    })
+    .sort((a, b) => b.clientDown + b.clientUp + (b.gatewayDown ?? 0) - (a.clientDown + a.clientUp + (a.gatewayDown ?? 0)));
+  const rateOf = (n: (typeof networks)[number]): [number, number] =>
+    useGateway && n.gatewayDown !== null ? [n.gatewayDown, n.gatewayUp ?? 0] : [n.clientDown, n.clientUp];
+  const inGroups = networks.filter((n) => n.kind === 'group').map(rateOf);
+  const netName = new Map(nets.map((n) => [n._id, n.name]));
+  const outside = data.clients
+    .filter((c) => !shownGroupNets.has(st.clientNet.get(c.mac) ?? 'unassigned'))
+    .map((c) => {
+      const r = clientRates(c);
+      const id = st.clientNet.get(c.mac) ?? 'unassigned';
+      return { name: c.name || c.hostname || c.mac, ip: c.ip ?? null, mac: c.mac, network: netName.get(id) ?? null, wired: !!c.is_wired, down: r.down, up: r.up };
+    })
+    .filter((c) => c.down + c.up > 0)
+    .sort((a, b) => b.down + b.up - (a.down + a.up))
+    .slice(0, 15);
+  const un = latest?.nets.unassigned;
+  return {
+    gatewayCounters,
+    source: useGateway ? 'gateway' : 'clients',
+    wan: { down: latest?.wanDown ?? 0, up: latest?.wanUp ?? 0 },
+    groups: { down: inGroups.reduce((s, r) => s + r[0], 0), up: inGroups.reduce((s, r) => s + r[1], 0) },
+    networks,
+    unassigned: { down: un?.[0] ?? 0, up: un?.[1] ?? 0, clients: un?.[2] ?? 0 },
+    clients: outside,
+  };
 }
 
 /** WAN connections for the admin area: detected provider and the manually set one. */

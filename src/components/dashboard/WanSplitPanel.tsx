@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, PieChart } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Info, PieChart } from 'lucide-react';
 import { useI18n } from '@/components/i18n/I18nProvider';
 import { formatBps } from '@/lib/format';
-import type { GroupView, WanLinkView, WanView } from '@/lib/views';
+import type { MessageKey } from '@/lib/i18n/translate';
+import { fitToWan } from '@/lib/unifi/wanSplit';
+import type { GroupView, WanLinkView, WanOtherKind, WanSplitView, WanView } from '@/lib/views';
 
 type Unit = 'bps' | 'pct';
 type Dir = 'down' | 'up';
@@ -75,20 +77,18 @@ function wanTotals(wan: WanView, links: WanLinkView[]): Totals {
 }
 
 /**
- * Splits the WAN total across the VLAN groups. Group rates come from client rates, which also
- * contain LAN-internal traffic, so they are scaled down proportionally when they exceed the WAN total.
- * The remainder (gateway, ungrouped networks) becomes an "other" row.
+ * Splits the WAN total across the VLAN groups. Everything outside the groups (networks without a
+ * group, hidden networks, VPN, unassigned clients, the gateway itself) becomes the "other" row.
  */
-function wanShares(totals: Totals, groups: GroupView[], otherName: string): { rows: Share[]; scaled: boolean } {
-  const sumD = groups.reduce((s, g) => s + g.down, 0);
-  const sumU = groups.reduce((s, g) => s + g.up, 0);
-  const fD = sumD > totals.down && sumD > 0 ? totals.down / sumD : 1;
-  const fU = sumU > totals.up && sumU > 0 ? totals.up / sumU : 1;
-  const rows: Share[] = groups.map((g) => ({ id: g.id, name: g.name, color: g.color, down: g.down * fD, up: g.up * fU }));
-  const restD = Math.max(0, totals.down - sumD * fD);
-  const restU = Math.max(0, totals.up - sumU * fU);
-  if (restD + restU > 0) rows.push({ id: OTHER_ID, name: otherName, color: OTHER_COLOR, down: restD, up: restU });
-  return { rows, scaled: fD < 1 || fU < 1 };
+function wanShares(totals: Totals, groups: GroupView[], split: WanSplitView | undefined, otherName: string) {
+  const base = groups.map((g) => {
+    const r = split?.groups[g.id];
+    return { id: g.id, name: g.name, color: g.color, down: r ? r[0] : g.down, up: r ? r[1] : g.up };
+  });
+  const fit = fitToWan(totals, base, split?.buckets ?? []);
+  const rows: Share[] = [...fit.groups];
+  if (fit.other.down + fit.other.up > 0) rows.push({ id: OTHER_ID, name: otherName, color: OTHER_COLOR, ...fit.other });
+  return { rows, fit };
 }
 
 /** End of the gauge scale: next 1-2-5 step above the peak, at most the line capacity. */
@@ -210,10 +210,19 @@ function ZoomGauge({
   );
 }
 
+const BUCKET_LABEL: Record<WanOtherKind, MessageKey> = {
+  ungrouped: 'wanSplit.b.ungrouped',
+  hidden: 'wanSplit.b.hidden',
+  outside: 'wanSplit.b.outside',
+  vpn: 'wanSplit.b.vpn',
+  unassigned: 'wanSplit.b.unassigned',
+};
+
 /** Total WAN throughput with the share of each VLAN group, switchable between bit/s and percent. */
-export function WanSplitPanel({ wan, links, groups }: { wan: WanView; links: WanLinkView[]; groups: GroupView[] }) {
+export function WanSplitPanel({ wan, links, groups, split }: { wan: WanView; links: WanLinkView[]; groups: GroupView[]; split?: WanSplitView }) {
   const { t, tag } = useI18n();
   const [unit, setUnitState] = useState<Unit>('bps');
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     try {
       if (localStorage.getItem(UNIT_KEY) === 'pct') setUnitState('pct');
@@ -231,10 +240,30 @@ export function WanSplitPanel({ wan, links, groups }: { wan: WanView; links: Wan
   };
 
   const totals = wanTotals(wan, links);
-  const { rows, scaled } = wanShares(totals, groups, t('wanSplit.other'));
-  const busy = rows.filter((r) => r.down + r.up > 0);
+  const { rows, fit } = wanShares(totals, groups, split, t('wanSplit.other'));
+  const showOther = split?.showOther ?? true;
+  const busy = rows.filter((r) => r.down + r.up > 0 && (showOther || r.id !== OTHER_ID));
   const idle = rows.filter((r) => r.down + r.up <= 0 && r.id !== OTHER_ID);
-  const fmt = (v: number, d: Dir) => (unit === 'pct' ? pctText(totals[d] > 0 ? (v / totals[d]) * 100 : 0, tag) : formatBps(v));
+  // Without the "other" row, percentages refer to the groups only
+  const pctBase = (d: Dir) => (showOther ? totals[d] : fit.groups.reduce((s, g) => s + g[d], 0));
+  const fmt = (v: number, d: Dir) => {
+    if (unit !== 'pct') return formatBps(v);
+    const b = pctBase(d);
+    return pctText(b > 0 ? (v / b) * 100 : 0, tag);
+  };
+  const details = [
+    ...fit.buckets
+      .filter((b) => b.scaledDown + b.scaledUp > 0)
+      .map((b) => ({ key: b.kind, label: t(BUCKET_LABEL[b.kind]), names: b.names, down: b.scaledDown, up: b.scaledUp })),
+    ...(fit.rest.down + fit.rest.up > 0 ? [{ key: 'rest', label: t('wanSplit.b.rest'), names: [] as string[], ...fit.rest }] : []),
+  ];
+
+  const cells = (r: { down: number; up: number }, muted = false) =>
+    (['down', 'up'] as const).map((d) => (
+      <span key={d} className={`w-[94px] whitespace-nowrap text-right @md:w-[104px] font-mono tabular-nums ${muted ? 'text-noc-muted' : 'text-noc-text'}`}>
+        <span className="text-noc-muted">{d === 'down' ? '↓' : '↑'}</span> {fmt(r[d], d)}
+      </span>
+    ));
 
   return (
     <section className="tile-shadow flex h-full flex-col rounded-xl border border-noc-line bg-noc-panel p-3 @3xl:p-4">
@@ -266,27 +295,61 @@ export function WanSplitPanel({ wan, links, groups }: { wan: WanView; links: Wan
 
         <div className="min-w-0">
           <ul className="divide-y divide-noc-line/60">
-            {busy.map((r) => (
-              <li key={r.id} className="grid grid-cols-[minmax(0,1fr),auto,auto] items-center gap-x-2 py-1 text-xs @md:gap-x-4">
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: r.color }} />
-                  <span className={`truncate text-sm ${r.id === OTHER_ID ? 'text-noc-muted' : 'text-noc-text'}`}>{r.name}</span>
-                </span>
-                {(['down', 'up'] as const).map((d) => (
-                  <span key={d} className="w-[94px] whitespace-nowrap text-right @md:w-[104px] font-mono tabular-nums text-noc-text">
-                    <span className="text-noc-muted">{d === 'down' ? '↓' : '↑'}</span> {fmt(r[d], d)}
+            {busy.map((r) =>
+              r.id === OTHER_ID ? (
+                <li key={r.id} className="py-1 text-xs">
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpen((o) => !o)}
+                    title={t('wanSplit.otherHint')}
+                    className="grid w-full grid-cols-[minmax(0,1fr),auto,auto] items-center gap-x-2 rounded text-left hover:bg-fg/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 @md:gap-x-4"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: r.color }} />
+                      <span className="truncate text-sm text-noc-muted">{r.name}</span>
+                      <Info className="h-3.5 w-3.5 shrink-0 text-noc-muted" aria-hidden />
+                      <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-noc-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+                    </span>
+                    {cells(r)}
+                  </button>
+                  {open && (
+                    <div className="mb-1 mt-1.5 rounded-lg bg-fg/[0.03] px-2.5 py-2">
+                      <ul className="space-y-1">
+                        {details.map((d) => (
+                          <li key={d.key} className="grid grid-cols-[minmax(0,1fr),auto,auto] items-start gap-x-2 @md:gap-x-4">
+                            <span className="min-w-0">
+                              <span className="block text-[12.5px] leading-snug text-noc-text">{d.label}</span>
+                              {d.names.length > 0 && <span className="block truncate text-[11px] text-noc-muted">{d.names.join(', ')}</span>}
+                            </span>
+                            {cells(d, true)}
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-2 text-[11px] leading-snug text-noc-muted">
+                        {t('wanSplit.otherHint')} {split?.source === 'gateway' ? t('wanSplit.sourceGateway') : t('wanSplit.sourceClients')}
+                      </p>
+                    </div>
+                  )}
+                </li>
+              ) : (
+                <li key={r.id} className="grid grid-cols-[minmax(0,1fr),auto,auto] items-center gap-x-2 py-1 text-xs @md:gap-x-4">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: r.color }} />
+                    <span className="truncate text-sm text-noc-text">{r.name}</span>
                   </span>
-                ))}
-              </li>
-            ))}
+                  {cells(r)}
+                </li>
+              ),
+            )}
           </ul>
           {idle.length > 0 && <p className="mt-1.5 truncate text-[11px] text-noc-muted">{t('wanSplit.idle', { names: idle.map((r) => r.name).join(', ') })}</p>}
         </div>
       </div>
       <p className="mt-2 hidden text-[10px] text-noc-muted @md:block">
         {t('wanSplit.legend', { minutes: totals.minutes })}
-        {unit === 'pct' ? ` ${t('wanSplit.legendPct')}` : ''}
-        {scaled ? ` ${t('wanSplit.scaled')}` : ''}
+        {unit === 'pct' ? ` ${showOther ? t('wanSplit.legendPct') : t('wanSplit.legendPctGroups')}` : ''}
+        {fit.scaled ? ` ${t('wanSplit.scaled')}` : ''}
       </p>
     </section>
   );

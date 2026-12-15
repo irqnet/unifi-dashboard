@@ -440,14 +440,23 @@ export interface AppSettings {
   allowSharedAccess: boolean;
   /** Language for visitors without a saved choice whose browser language is not supported */
   defaultLanguage: Locale;
+  /** "WAN usage by network": show the row for traffic outside the groups */
+  showWanOther: boolean;
+  /** Source of the per-network rates: gateway counters if available (auto) or always client rates */
+  wanSplitSource: WanSplitSource;
 }
 
-const BOOL_SETTINGS = ['showUngrouped', 'showUngroupedDevices', 'allowSharedAccess'] as const;
+export type WanSplitSource = 'auto' | 'clients';
+export const isWanSplitSource = (v: unknown): v is WanSplitSource => v === 'auto' || v === 'clients';
+
+const BOOL_SETTINGS = ['showUngrouped', 'showUngroupedDevices', 'allowSharedAccess', 'showWanOther'] as const;
 const DEFAULT_SETTINGS: AppSettings = {
   showUngrouped: true,
   showUngroupedDevices: true,
   allowSharedAccess: true,
   defaultLanguage: DEFAULT_LOCALE,
+  showWanOther: true,
+  wanSplitSource: 'auto',
 };
 
 export function getSettings(): AppSettings {
@@ -456,6 +465,7 @@ export function getSettings(): AppSettings {
   for (const r of rows) {
     if ((BOOL_SETTINGS as readonly string[]).includes(r.key)) out[r.key as (typeof BOOL_SETTINGS)[number]] = r.value === 'true';
     else if (r.key === 'defaultLanguage' && isLocale(r.value)) out.defaultLanguage = r.value;
+    else if (r.key === 'wanSplitSource' && isWanSplitSource(r.value)) out.wanSplitSource = r.value;
   }
   return out;
 }
@@ -466,6 +476,7 @@ export function updateSettings(patch: Partial<AppSettings>): AppSettings {
   );
   for (const key of BOOL_SETTINGS) if (patch[key] !== undefined) stmt.run(key, String(patch[key]));
   if (patch.defaultLanguage && isLocale(patch.defaultLanguage)) stmt.run('defaultLanguage', patch.defaultLanguage);
+  if (isWanSplitSource(patch.wanSplitSource)) stmt.run('wanSplitSource', patch.wanSplitSource);
   return getSettings();
 }
 

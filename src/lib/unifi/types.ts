@@ -81,8 +81,19 @@ export interface RawDevice {
   wan1?: RawWanPort;
   wan2?: RawWanPort;
   wan3?: RawWanPort;
+  /** Gateways: one entry per LAN network with byte counters since the last restart (no rates) */
+  network_table?: RawGatewayNetwork[];
   /** Per-WAN geo lookup of the public IP (UniFi OS gateways), keyed by WAN, WAN2 … */
   geo_info?: Record<string, { isp_name?: string; isp_organization?: string } | undefined>;
+}
+
+/** Entry of the gateway's network_table (stat/device). tx = towards the network, rx = from it. */
+export interface RawGatewayNetwork {
+  _id?: string;
+  name?: string;
+  purpose?: string;
+  rx_bytes?: number;
+  tx_bytes?: number;
 }
 
 /** WAN connection on the gateway (stat/device: wan1, wan2 …) */
