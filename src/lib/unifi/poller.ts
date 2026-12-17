@@ -9,7 +9,7 @@ import { getConfig } from '../env';
 import { recordPoll } from '../history';
 import { UniFiClient } from './client';
 import { MOCK_SITES, mockSiteData } from './mock';
-import type { RawClient, RawNetwork, RawSite, SiteRawData } from './types';
+import type { RawClient, RawDevice, RawNetwork, RawSite, SiteRawData } from './types';
 
 /** [down bps, up bps, total clients, wired clients] */
 export type NetSample = [number, number, number, number];
@@ -58,6 +58,10 @@ export interface SiteState {
   partialError: string | null;
   history: RingBuffer<Sample>;
   networksFetchedAt: number;
+  /** Last byte counters per network from the gateway's network_table (t = when they last changed) */
+  gwCounters: Map<string, { rx: number; tx: number; t: number }>;
+  /** Rates per network derived from those counters, [down, up] in bit/s (empty if the gateway has none) */
+  gwRates: Record<string, [number, number]>;
 }
 
 const NETWORK_CACHE_MS = 60_000;
@@ -97,6 +101,43 @@ export function resolveClientNetwork(c: RawClient, networks: RawNetwork[]): stri
     if (bySubnet) return bySubnet._id;
   }
   return 'unassigned';
+}
+
+/** Counters that have not changed for this long count as idle (rate 0). */
+const GW_COUNTER_STALE_MS = 90_000;
+
+/**
+ * Per-network rates from the byte counters of the gateway's network_table. The gateway refreshes
+ * them less often than we poll, so a rate is computed only when a counter changes (over the time
+ * since its last change) and is kept until the next change. tx = towards the network = download.
+ */
+export function gatewayNetRates(
+  counters: Map<string, { rx: number; tx: number; t: number }>,
+  prevRates: Record<string, [number, number]>,
+  gw: RawDevice | undefined,
+  networks: RawNetwork[],
+  now: number,
+): Record<string, [number, number]> {
+  const rates: Record<string, [number, number]> = {};
+  for (const e of gw?.network_table ?? []) {
+    const id = (e._id && networks.some((n) => n._id === e._id) ? e._id : networks.find((n) => n.name === e.name)?._id) ?? null;
+    if (!id || typeof e.rx_bytes !== 'number' || typeof e.tx_bytes !== 'number') continue;
+    const prev = counters.get(id);
+    if (!prev || e.rx_bytes < prev.rx || e.tx_bytes < prev.tx) {
+      // First reading or counter reset (gateway restart): no rate yet
+      counters.set(id, { rx: e.rx_bytes, tx: e.tx_bytes, t: now });
+      rates[id] = [0, 0];
+      continue;
+    }
+    if (e.rx_bytes === prev.rx && e.tx_bytes === prev.tx) {
+      rates[id] = now - prev.t > GW_COUNTER_STALE_MS ? [0, 0] : (prevRates[id] ?? [0, 0]);
+      continue;
+    }
+    const dt = (now - prev.t) / 1000;
+    rates[id] = dt > 0 ? [((e.tx_bytes - prev.tx) * 8) / dt, ((e.rx_bytes - prev.rx) * 8) / dt] : (prevRates[id] ?? [0, 0]);
+    counters.set(id, { rx: e.rx_bytes, tx: e.tx_bytes, t: now });
+  }
+  return rates;
 }
 
 class Poller {
@@ -149,6 +190,8 @@ class Poller {
         partialError: null,
         history: new RingBuffer<Sample>(this.capacity()),
         networksFetchedAt: 0,
+        gwCounters: new Map(),
+        gwRates: {},
       };
       this.states.set(site, st);
     }
@@ -220,6 +263,7 @@ class Poller {
         ...(Object.keys(wans).length ? { wans } : {}),
         nets,
       };
+      st.gwRates = gatewayNetRates(st.gwCounters, st.gwRates, gw, data.networks, sample.t);
       st.history.push(sample);
       recordPoll(site, sample, data);
       st.data = data;

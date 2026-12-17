@@ -34,6 +34,9 @@ const HOSTS = [
   'esp32-sensor', 'tado-bridge', 'kindle', 'galaxy-tab', 'nuc-media', 'backup-srv', 'mqtt-broker',
 ];
 
+/** Accumulated byte counters per site and network for the gateway's network_table */
+const mockCounters = new Map<string, { t: number; bytes: Map<string, [number, number]> }>();
+
 const net = (i: number, site: string) => `${site}-net-${i}`;
 
 function port(idx: number, rnd: () => number, opts: Partial<RawPort> = {}): RawPort {
@@ -195,8 +198,30 @@ export function mockSiteData(site: string, now = Date.now()): SiteRawData {
     });
   }
 
-  const totalDown = clients.reduce((s, c) => s + (c['tx_bytes-r'] ?? c['wired-tx_bytes-r'] ?? 0), 0);
-  const totalUp = clients.reduce((s, c) => s + (c['rx_bytes-r'] ?? c['wired-rx_bytes-r'] ?? 0), 0);
+  // Gateway's own traffic (updates, DNS, cloud) that no client accounts for
+  const gwOwnDown = Math.floor(wave(7) * live() * 600_000);
+  const gwOwnUp = Math.floor(wave(8) * live() * 60_000);
+  const totalDown = clients.reduce((s, c) => s + (c['tx_bytes-r'] ?? c['wired-tx_bytes-r'] ?? 0), 0) + gwOwnDown;
+  const totalUp = clients.reduce((s, c) => s + (c['rx_bytes-r'] ?? c['wired-rx_bytes-r'] ?? 0), 0) + gwOwnUp;
+
+  // Byte counters per network on the gateway (tx = towards the network), accumulated between polls
+  const acc = mockCounters.get(site) ?? { t: now, bytes: new Map<string, [number, number]>() };
+  const dt = Math.max(0, (now - acc.t) / 1000);
+  for (const nw of netList.filter((n) => n.purpose !== 'wan')) {
+    const cs = clients.filter((c) => c.network_id === nw._id);
+    const down = cs.reduce((s, c) => s + (c['tx_bytes-r'] ?? c['wired-tx_bytes-r'] ?? 0), 0);
+    const up = cs.reduce((s, c) => s + (c['rx_bytes-r'] ?? c['wired-rx_bytes-r'] ?? 0), 0);
+    const [tx, rx] = acc.bytes.get(nw._id) ?? [1e9, 2e8];
+    acc.bytes.set(nw._id, [tx + down * dt, rx + up * dt]);
+  }
+  acc.t = now;
+  mockCounters.set(site, acc);
+  devices[0].network_table = netList
+    .filter((n) => n.purpose !== 'wan')
+    .map((n) => {
+      const [tx, rx] = acc.bytes.get(n._id)!;
+      return { _id: n._id, name: n.name, purpose: n.purpose, tx_bytes: Math.floor(tx), rx_bytes: Math.floor(rx) };
+    });
   // Throughput per WAN connection (load balancing: most of it via WAN1)
   const gwWan = devices[0];
   if (gwWan.wan1) Object.assign(gwWan.wan1, { 'rx_bytes-r': totalDown * 0.85, 'tx_bytes-r': totalUp * 0.85 });

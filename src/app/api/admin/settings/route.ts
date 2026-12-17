@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
-import { countActiveAdmins, getDbStatus, getSettings, updateSettings, type AppSettings } from '@/lib/db';
+import { countActiveAdmins, getDbStatus, getSettings, isWanSplitSource, updateSettings, type AppSettings } from '@/lib/db';
 import { isLocale } from '@/lib/i18n/config';
 import { readJson } from '@/lib/validate';
 import { apiError } from '@/lib/i18n/server';
@@ -18,10 +18,11 @@ export async function PUT(req: Request) {
   if ('error' in auth) return auth.error;
   const body = (await readJson(req)) as Record<string, unknown> | null;
   const patch: Partial<AppSettings> = {};
-  for (const key of ['showUngrouped', 'showUngroupedDevices', 'allowSharedAccess'] as const) {
+  for (const key of ['showUngrouped', 'showUngroupedDevices', 'allowSharedAccess', 'showWanOther'] as const) {
     if (body && typeof body[key] === 'boolean') patch[key] = body[key] as boolean;
   }
   if (isLocale(body?.defaultLanguage)) patch.defaultLanguage = body.defaultLanguage;
+  if (isWanSplitSource(body?.wanSplitSource)) patch.wanSplitSource = body.wanSplitSource;
   if (!Object.keys(patch).length) return apiError('api.badRequest', 400);
   // Without shared access only user accounts get through the gate → at least one admin account required
   if (patch.allowSharedAccess === false && countActiveAdmins() === 0) {
