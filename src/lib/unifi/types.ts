@@ -245,3 +245,16 @@ export interface RawStaDpi {
   mac: string;
   by_app?: RawDpiEntry[];
 }
+
+/** Data volume per client and application in a time window (v2 traffic API, UniFi Network 9+). */
+export interface RawTrafficUsage {
+  application: number;
+  category: number;
+  bytes_received?: number;
+  bytes_transmitted?: number;
+  total_bytes?: number;
+}
+
+export interface RawTrafficResponse {
+  client_usage_by_app?: { client?: { mac?: string }; usage_by_app?: RawTrafficUsage[] }[];
+}
