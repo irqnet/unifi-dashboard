@@ -9,7 +9,7 @@ import { getConfig } from '../env';
 import { getSettings } from '../db';
 import { recordPoll } from '../history';
 import { UniFiClient } from './client';
-import { MOCK_SITES, mockSiteData, mockStationDpi } from './mock';
+import { MOCK_SITES, mockSiteData, mockStationDpi, mockTraffic } from './mock';
 import { maybeCollectDpi } from '../dpi';
 import type { RawClient, RawDevice, RawNetwork, RawSite, SiteRawData } from './types';
 
@@ -269,9 +269,16 @@ class Poller {
       st.history.push(sample);
       recordPoll(site, sample, data);
       if (getSettings().topServices !== 'off') {
-        maybeCollectDpi(site, data, clientNet, () => (this.cfg.unifi.mock ? Promise.resolve(mockStationDpi(site, data)) : this.api().stationDpi(site)), {
-          mock: this.cfg.unifi.mock,
-        });
+        const mock = this.cfg.unifi.mock;
+        maybeCollectDpi(
+          site,
+          clientNet,
+          {
+            traffic: (start, end) => (mock ? Promise.resolve(mockTraffic(site, data, start, end)) : this.api().traffic(site, start, end)),
+            stadpi: () => (mock ? Promise.resolve(mockStationDpi(site, data)) : this.api().stationDpi(site)),
+          },
+          { mock, data },
+        );
       }
       st.data = data;
       st.clientNet = clientNet;

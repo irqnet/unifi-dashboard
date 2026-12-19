@@ -9,6 +9,8 @@ type Mode = 'off' | 'main' | 'all';
 interface DpiStatus {
   lastAt: number | null;
   lastError: string | null;
+  source: 'traffic' | 'stadpi' | null;
+  trafficError: string | null;
   clients: number;
   entries: number;
   hasData: boolean;
@@ -55,7 +57,9 @@ export function TopServicesSection({ site, api, reloadSignal, onError }: { site:
     ) : status.lastAt && !status.entries ? (
       <Pill tone="warn">{t('services.statusEmpty')}</Pill>
     ) : status.lastAt ? (
-      <Pill tone="ok">{t('services.statusOk', { time: time(status.lastAt), clients: status.clients })}</Pill>
+      <Pill tone="ok">
+        {t('services.statusOk', { time: time(status.lastAt), source: t(status.source === 'traffic' ? 'services.source.traffic' : 'services.source.stadpi'), clients: status.clients })}
+      </Pill>
     ) : (
       <Pill>{t('services.statusWaiting')}</Pill>
     );
@@ -92,7 +96,16 @@ export function TopServicesSection({ site, api, reloadSignal, onError }: { site:
           void save({ topServicesCategoriesOnly: v }, () => setCatsOnly(!v));
         }}
       />
-      <Row title={t('services.status')} chevron={false} detail={pill} />
+      <Row
+        title={t('services.status')}
+        subtitle={
+          mode !== 'off' && status?.trafficError
+            ? t('services.trafficFallback', { reason: status.trafficError === 'empty' ? t('services.trafficEmpty') : status.trafficError })
+            : undefined
+        }
+        chevron={false}
+        detail={pill}
+      />
     </Group>
   );
 }

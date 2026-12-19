@@ -246,6 +246,14 @@ function migrate(db: Database.Database) {
       tx_bytes REAL NOT NULL DEFAULT 0,
       PRIMARY KEY (site, hour, net_id, cat, app)
     ) WITHOUT ROWID;
+    -- Last known network per client MAC (top services: clients that are offline right now)
+    CREATE TABLE IF NOT EXISTS client_networks (
+      site TEXT NOT NULL,
+      mac TEXT NOT NULL,
+      net_id TEXT NOT NULL,
+      seen_at INTEGER NOT NULL,
+      PRIMARY KEY (site, mac)
+    ) WITHOUT ROWID;
     -- Last byte counters of the gateway per WAN (to count the volume across restarts)
     CREATE TABLE IF NOT EXISTS wan_counters (
       site TEXT NOT NULL,

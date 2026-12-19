@@ -1,16 +1,20 @@
 /**
  * "Top services per household": data volume per network and DPI application.
  *
- * The poller reads the cumulative DPI counters per client (stat/stadpi by_app) every few minutes,
- * stores the growth since the last reading per network and hour in SQLite (dpi_usage) and keeps
- * 31 days. Groups are summed up at query time, so changing a group's networks applies to the past
- * as well. Needs "Traffic Identification" to be enabled in UniFi.
+ * Every DPI_INTERVAL the poller asks UniFi for the data volume per client and application:
+ * 1. v2 traffic API (UniFi Network 9+): totals for the windows 24 h, 7 days and 30 days, kept in
+ *    memory. UniFi buckets this data coarsely, so the windows are queried as a whole instead of
+ *    being added up from short ones.
+ * 2. Fallback stat/stadpi (older controllers): cumulative counters per client; the growth since the
+ *    last reading is stored per network and hour in SQLite (dpi_usage, 31 days).
+ * Clients are mapped to networks by MAC (last known network kept in client_networks), groups are
+ * summed up at query time. Needs "Traffic Identification" to be enabled in UniFi.
  */
 import 'server-only';
 import { getDb } from './db';
 import apps from './unifi/dpi-apps.json';
 import { mockDpiBackfill } from './unifi/mock';
-import type { RawStaDpi, SiteRawData } from './unifi/types';
+import type { RawStaDpi, RawTrafficResponse, RawTrafficUsage, SiteRawData } from './unifi/types';
 import type { GroupServices, ServiceDir, ServiceItem, ServiceRange, TopServicesView } from './views';
 
 const MIN = 60_000;
@@ -27,10 +31,16 @@ const DIRS: ServiceDir[] = ['sum', 'down', 'up'];
 const APP_NAMES = apps.applications as Record<string, string>;
 const CAT_NAMES = apps.categories as Record<string, string>;
 
+export type DpiSource = 'traffic' | 'stadpi';
+
 export interface DpiStatus {
   /** Time of the last successful reading */
   lastAt: number | null;
   lastError: string | null;
+  /** Endpoint that delivered the last reading */
+  source: DpiSource | null;
+  /** Why the v2 traffic API was not used (error or empty answer) */
+  trafficError: string | null;
   /** Clients and application counters in the last reading */
   clients: number;
   entries: number;
@@ -45,6 +55,9 @@ interface SiteRec {
   counters: Map<string, [number, number]> | null;
   /** Last known network per client MAC (clients may go offline between readings) */
   macNet: Map<string, string>;
+  macLoaded: boolean;
+  /** Last answer of the v2 traffic API per time range: MAC → usage */
+  traffic: Record<ServiceRange, Map<string, RawTrafficUsage[]>> | null;
   lastCleanup: number;
   status: Omit<DpiStatus, 'hasData'>;
   cache: { at: number; key: string; view: TopServicesView } | null;
@@ -56,7 +69,17 @@ const recs = (g.__udDpi ??= new Map());
 function rec(site: string): SiteRec {
   let r = recs.get(site);
   if (!r) {
-    r = { lastRun: 0, running: false, counters: null, macNet: new Map(), lastCleanup: 0, status: { lastAt: null, lastError: null, clients: 0, entries: 0 }, cache: null };
+    r = {
+      lastRun: 0,
+      running: false,
+      counters: null,
+      macNet: new Map(),
+      macLoaded: false,
+      traffic: null,
+      lastCleanup: 0,
+      status: { lastAt: null, lastError: null, source: null, trafficError: null, clients: 0, entries: 0 },
+      cache: null,
+    };
     recs.set(site, r);
   }
   return r;
@@ -64,33 +87,107 @@ function rec(site: string): SiteRec {
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
+export interface DpiFetchers {
+  traffic: (start: number, end: number) => Promise<RawTrafficResponse>;
+  stadpi: () => Promise<RawStaDpi[]>;
+}
+
+const errMsg = (err: unknown) => (err as Error)?.message || 'Unknown error';
+
+/** Remembers the network of every client seen online (in memory and SQLite). */
+function rememberNetworks(site: string, r: SiteRec, clientNet: Map<string, string>, now: number) {
+  const db = getDb();
+  if (!r.macLoaded) {
+    r.macLoaded = true;
+    const rows = db.prepare('SELECT mac, net_id FROM client_networks WHERE site = ? AND seen_at >= ?').all(site, now - KEEP) as { mac: string; net_id: string }[];
+    for (const row of rows) if (!r.macNet.has(row.mac)) r.macNet.set(row.mac, row.net_id);
+  }
+  const upsert = db.prepare(
+    'INSERT INTO client_networks (site, mac, net_id, seen_at) VALUES (?, ?, ?, ?) ON CONFLICT(site, mac) DO UPDATE SET net_id = excluded.net_id, seen_at = excluded.seen_at',
+  );
+  db.transaction(() => {
+    for (const [mac, net] of clientNet) {
+      if (net === 'unassigned') continue;
+      const m = mac.toLowerCase();
+      r.macNet.set(m, net);
+      upsert.run(site, m, net, now);
+    }
+  })();
+}
+
+/** Asks the v2 traffic API for all time ranges; null (with the reason) if it delivers nothing. */
+async function readTraffic(fetchTraffic: DpiFetchers['traffic'], now: number): Promise<{ data: SiteRec['traffic']; error: string | null }> {
+  const data = {} as Record<ServiceRange, Map<string, RawTrafficUsage[]>>;
+  let any = false;
+  try {
+    for (const range of Object.keys(SERVICE_RANGES) as ServiceRange[]) {
+      const res = await fetchTraffic(now - SERVICE_RANGES[range], now);
+      const map = new Map<string, RawTrafficUsage[]>();
+      for (const c of res.client_usage_by_app ?? []) {
+        const mac = c.client?.mac?.toLowerCase();
+        if (!mac || !c.usage_by_app?.length) continue;
+        map.set(mac, [...(map.get(mac) ?? []), ...c.usage_by_app]);
+        any = true;
+      }
+      data[range] = map;
+    }
+  } catch (err) {
+    return { data: null, error: errMsg(err) };
+  }
+  return any ? { data, error: null } : { data: null, error: 'empty' };
+}
+
 /**
- * Called after every poll; reads the DPI counters at most every DPI_INTERVAL. Never throws and
+ * Called after every poll; reads the data volume at most every DPI_INTERVAL. Never throws and
  * never delays the poll.
  */
-export function maybeCollectDpi(
-  site: string,
-  data: SiteRawData,
-  clientNet: Map<string, string>,
-  fetch: () => Promise<RawStaDpi[]>,
-  opts: { mock?: boolean } = {},
-) {
+export function maybeCollectDpi(site: string, clientNet: Map<string, string>, fetchers: DpiFetchers, opts: { mock?: boolean; data?: SiteRawData } = {}) {
   const r = rec(site);
   const now = Date.now();
   if (r.running || now - r.lastRun < DPI_INTERVAL) return;
   r.running = true;
   r.lastRun = now;
-  for (const [mac, net] of clientNet) if (net !== 'unassigned') r.macNet.set(mac, net);
   void (async () => {
     try {
-      if (opts.mock) backfillMock(site, data, now);
-      const rows = await fetch();
-      store(site, r, rows, now);
-      r.status = { lastAt: now, lastError: null, clients: rows.filter((x) => x.by_app?.length).length, entries: rows.reduce((s, x) => s + (x.by_app?.length ?? 0), 0) };
+      rememberNetworks(site, r, clientNet, now);
     } catch (err) {
-      r.status = { ...r.status, lastError: (err as Error).message || 'Unknown error' };
-      console.warn(`[dpi] Reading DPI counters for site "${site}" failed:`, r.status.lastError);
+      console.warn(`[dpi] Storing client networks for site "${site}" failed:`, errMsg(err));
+    }
+    const traffic = await readTraffic(fetchers.traffic, now);
+    if (traffic.data) {
+      r.traffic = traffic.data;
+      const day = traffic.data['24'];
+      r.status = {
+        lastAt: now,
+        lastError: null,
+        source: 'traffic',
+        trafficError: null,
+        clients: day.size,
+        entries: [...day.values()].reduce((n, l) => n + l.length, 0),
+      };
+      r.cache = null;
+      r.running = false;
+      return;
+    }
+    r.traffic = null;
+    try {
+      if (opts.mock && opts.data) backfillMock(site, opts.data, now);
+      const rows = await fetchers.stadpi();
+      store(site, r, rows, now);
+      const entries = rows.reduce((s, x) => s + (x.by_app?.length ?? 0), 0);
+      r.status = {
+        lastAt: now,
+        lastError: null,
+        source: entries ? 'stadpi' : null,
+        trafficError: traffic.error,
+        clients: rows.filter((x) => x.by_app?.length).length,
+        entries,
+      };
+    } catch (err) {
+      r.status = { ...r.status, lastError: errMsg(err), trafficError: traffic.error, source: null };
+      console.warn(`[dpi] Reading traffic data for site "${site}" failed (v2: ${traffic.error}; stat/stadpi: ${r.status.lastError})`);
     } finally {
+      r.cache = null;
       r.running = false;
     }
   })();
@@ -100,9 +197,10 @@ function store(site: string, r: SiteRec, rows: RawStaDpi[], now: number) {
   const next = new Map<string, [number, number]>();
   const deltas = new Map<string, [number, number]>();
   for (const sta of rows) {
-    const net = r.macNet.get(sta.mac);
+    const mac = sta.mac.toLowerCase();
+    const net = r.macNet.get(mac);
     for (const e of sta.by_app ?? []) {
-      const key = `${sta.mac}|${e.cat}|${e.app}`;
+      const key = `${mac}|${e.cat}|${e.app}`;
       // Assumption (not verified on every controller): rx = towards the client (download)
       const cur: [number, number] = [num(e.rx_bytes), num(e.tx_bytes)];
       next.set(key, cur);
@@ -182,6 +280,34 @@ export interface ServiceGroupInput {
  * Top services per group for 24 h, 7 days and 30 days. Cached briefly, the data only grows every
  * DPI_INTERVAL.
  */
+interface UsageRow {
+  net_id: string;
+  cat: number;
+  app: number;
+  rx: number;
+  tx: number;
+}
+
+/** Rows per network and application from the last v2 traffic answer. */
+function trafficRows(r: SiteRec, range: ServiceRange): UsageRow[] {
+  const acc = new Map<string, UsageRow>();
+  for (const [mac, list] of r.traffic?.[range] ?? []) {
+    const net = r.macNet.get(mac);
+    if (!net) continue;
+    for (const u of list) {
+      // Some controllers send the compound id (cat << 16 | app)
+      const app = u.application >= 65536 ? u.application & 0xffff : u.application;
+      const k = `${net}|${u.category}|${app}`;
+      const row = acc.get(k) ?? { net_id: net, cat: u.category, app, rx: 0, tx: 0 };
+      // Assumption: bytes_received = received by the client (download)
+      row.rx += num(u.bytes_received);
+      row.tx += num(u.bytes_transmitted);
+      acc.set(k, row);
+    }
+  }
+  return [...acc.values()];
+}
+
 export function topServices(site: string, groups: ServiceGroupInput[], now = Date.now()): TopServicesView {
   const r = rec(site);
   const key = JSON.stringify(groups);
@@ -193,7 +319,7 @@ export function topServices(site: string, groups: ServiceGroupInput[], now = Dat
   );
   const ranges = {} as TopServicesView['ranges'];
   for (const range of Object.keys(SERVICE_RANGES) as ServiceRange[]) {
-    const rows = stmt.all(site, now - SERVICE_RANGES[range]) as { net_id: string; cat: number; app: number; rx: number; tx: number }[];
+    const rows = r.traffic ? trafficRows(r, range) : (stmt.all(site, now - SERVICE_RANGES[range]) as UsageRow[]);
     const byNet = new Map<string, typeof rows>();
     for (const row of rows) {
       const list = byNet.get(row.net_id) ?? [];

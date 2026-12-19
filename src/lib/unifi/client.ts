@@ -8,7 +8,7 @@
 import 'server-only';
 import { Agent, fetch as undiciFetch, type Dispatcher } from 'undici';
 import { getConfig } from '../env';
-import type { RawClient, RawDevice, RawGuest, RawHealth, RawNetwork, RawSite, RawSpeedtest, RawStaDpi, RawVoucher, SiteRawData, UniFiEnvelope } from './types';
+import type { RawClient, RawDevice, RawGuest, RawHealth, RawNetwork, RawSite, RawSpeedtest, RawStaDpi, RawTrafficResponse, RawVoucher, SiteRawData, UniFiEnvelope } from './types';
 
 type Flavor = 'unifios' | 'classic';
 
@@ -250,6 +250,24 @@ export class UniFiClient {
 
   networks(site: string) {
     return this.get<RawNetwork>(`/api/s/${encodeURIComponent(site)}/rest/networkconf`);
+  }
+
+  /** Data volume per client and application between start and end (ms), v2 traffic API. */
+  async traffic(site: string, start: number, end: number): Promise<RawTrafficResponse> {
+    const path = `/v2/api/site/${encodeURIComponent(site)}/traffic?start=${Math.floor(start)}&end=${Math.floor(end)}&includeUnidentified=true`;
+    await this.ensureLogin();
+    let res = await this.raw(this.prefix() + path);
+    if ((res.status === 401 || res.status === 403) && !this.cfg.apiKey) {
+      await res.text().catch(() => '');
+      this.cookies.clear();
+      await this.ensureLogin();
+      res = await this.raw(this.prefix() + path);
+    }
+    if (!res.ok) {
+      await res.text().catch(() => '');
+      throw new UniFiError(`UniFi-API ${path.split('?')[0]}: HTTP ${res.status}`, res.status);
+    }
+    return parseUniFiJson<RawTrafficResponse>(await res.text(), path);
   }
 
   /** DPI counters per client and application (needs Traffic Identification in UniFi). */

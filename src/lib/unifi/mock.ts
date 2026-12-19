@@ -2,7 +2,7 @@
  * Demo data for UNIFI_MOCK=true – enables development and presentations
  * without a reachable controller. Values fluctuate realistically per poll.
  */
-import type { RawClient, RawDevice, RawHealth, RawNetwork, RawPort, RawSite, RawStaDpi, SiteRawData } from './types';
+import type { RawClient, RawDevice, RawHealth, RawNetwork, RawPort, RawSite, RawStaDpi, RawTrafficResponse, SiteRawData } from './types';
 
 export const MOCK_SITES: RawSite[] = [
   { name: 'default', desc: 'Main site' },
@@ -320,4 +320,24 @@ export function mockDpiBackfill(site: string, data: SiteRawData, days: number, n
     }
   });
   return rows;
+}
+
+/** Demo answer of the v2 traffic API: volume per client and application in the window. */
+export function mockTraffic(site: string, data: SiteRawData, start: number, end: number): RawTrafficResponse {
+  const secs = Math.max(0, (end - start) / 1000);
+  const netIdx = new Map(data.networks.map((n, i) => [n._id, i]));
+  const rnd = seeded(site.length * 104729 + Math.floor(secs / 3600));
+  return {
+    client_usage_by_app: data.clients.map((c) => {
+      const idx = netIdx.get(c.network_id ?? '') ?? 0;
+      const perSec = (120_000 + (idx * 53_000) % 350_000) * (1 + (parseInt(c.mac.slice(-2), 16) % 5) / 4);
+      return {
+        client: { mac: c.mac },
+        usage_by_app: dpiProfileFor(idx).map(([cat, app, share, upShare]) => {
+          const vol = perSec * secs * share * 0.12 * (0.8 + rnd() * 0.4);
+          return { application: app, category: cat, bytes_received: Math.floor(vol * (1 - upShare)), bytes_transmitted: Math.floor(vol * upShare), total_bytes: Math.floor(vol) };
+        }),
+      };
+    }),
+  };
 }
