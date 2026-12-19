@@ -2,7 +2,7 @@
  * Demo data for UNIFI_MOCK=true – enables development and presentations
  * without a reachable controller. Values fluctuate realistically per poll.
  */
-import type { RawClient, RawDevice, RawHealth, RawNetwork, RawPort, RawSite, SiteRawData } from './types';
+import type { RawClient, RawDevice, RawHealth, RawNetwork, RawPort, RawSite, RawStaDpi, SiteRawData } from './types';
 
 export const MOCK_SITES: RawSite[] = [
   { name: 'default', desc: 'Main site' },
@@ -251,4 +251,73 @@ export function mockSiteData(site: string, now = Date.now()): SiteRawData {
   if (site === 'branch') health[2].status = 'warning';
 
   return { devices, clients, networks: netList, health };
+}
+
+// --- DPI demo data ---------------------------------------------------------------
+/** [cat, app, share of the client's traffic, upload share] */
+type DpiProfile = [number, number, number, number][];
+const DPI_PROFILES: DpiProfile[] = [
+  // streaming household
+  [[4, 132, 0.34, 0.03], [4, 112, 0.22, 0.04], [8, 111, 0.16, 0.03], [4, 273, 0.1, 0.03], [3, 150, 0.06, 0.5], [4, 130, 0.03, 0.05], [0, 41, 0.02, 0.4], [13, 15, 0.07, 0.15]],
+  // social & gaming
+  [[4, 112, 0.3, 0.04], [4, 248, 0.2, 0.08], [24, 158, 0.14, 0.12], [8, 142, 0.12, 0.05], [4, 130, 0.05, 0.05], [0, 41, 0.03, 0.4], [13, 15, 0.16, 0.15]],
+  // home office
+  [[6, 37, 0.24, 0.42], [14, 9, 0.18, 0.02], [17, 62, 0.12, 0.45], [4, 112, 0.12, 0.04], [3, 84, 0.08, 0.6], [5, 95, 0.04, 0.3], [13, 15, 0.22, 0.15]],
+  // TV evening
+  [[4, 193, 0.28, 0.03], [4, 112, 0.24, 0.04], [4, 19, 0.14, 0.03], [24, 3, 0.08, 0.1], [0, 41, 0.03, 0.4], [14, 9, 0.05, 0.02], [13, 15, 0.18, 0.15]],
+];
+
+const mockDpi = new Map<string, { t: number; bytes: Map<string, [number, number]> }>();
+
+function dpiProfileFor(networkIdx: number): DpiProfile {
+  return DPI_PROFILES[networkIdx % DPI_PROFILES.length];
+}
+
+/** Cumulative DPI counters per client (stat/stadpi by_app), growing with the demo client rates. */
+export function mockStationDpi(site: string, data: SiteRawData, now = Date.now()): RawStaDpi[] {
+  const acc = mockDpi.get(site) ?? { t: now - 600_000, bytes: new Map<string, [number, number]>() };
+  const dt = Math.max(0, (now - acc.t) / 1000);
+  const netIdx = new Map(data.networks.map((n, i) => [n._id, i]));
+  const out: RawStaDpi[] = [];
+  for (const c of data.clients) {
+    const idx = netIdx.get(c.network_id ?? '') ?? 0;
+    // Average volume per client: about 10–40 GB a day spread over the profile
+    const perSec = (120_000 + (idx * 53_000) % 350_000) * (1 + (parseInt(c.mac.slice(-2), 16) % 5) / 4);
+    const by_app = dpiProfileFor(idx).map(([cat, app, share, upShare]) => {
+      const a = app;
+      const key = `${c.mac}|${cat}|${a}`;
+      const [rx, tx] = acc.bytes.get(key) ?? [0, 0];
+      const vol = perSec * share * dt;
+      const next: [number, number] = [rx + vol * (1 - upShare), tx + vol * upShare];
+      acc.bytes.set(key, next);
+      return { cat, app: a, rx_bytes: Math.floor(next[0]), tx_bytes: Math.floor(next[1]) };
+    });
+    out.push({ mac: c.mac, by_app });
+  }
+  acc.t = now;
+  mockDpi.set(site, acc);
+  return out;
+}
+
+/** Hourly demo history for the last `days` days: [hour, networkId, cat, app, rx, tx]. */
+export function mockDpiBackfill(site: string, data: SiteRawData, days: number, now = Date.now()): [number, string, number, number, number, number][] {
+  const rows: [number, string, number, number, number, number][] = [];
+  const HOUR = 3_600_000;
+  const end = Math.floor(now / HOUR) * HOUR;
+  const rnd = seeded(site.length * 7919);
+  data.networks.forEach((n, idx) => {
+    if (n.purpose === 'wan' || n.purpose === 'vpn-client') return;
+    const clients = data.clients.filter((c) => c.network_id === n._id).length;
+    if (!clients) return;
+    for (let t = end - days * 24 * HOUR; t < end; t += HOUR) {
+      const h = new Date(t).getHours();
+      const daily = h < 6 ? 0.15 : h < 17 ? 0.6 : h < 23 ? 1.6 : 0.6;
+      const perHour = clients * 150_000_000 * daily * (0.6 + rnd() * 0.8);
+      for (const [cat, app, share, upShare] of dpiProfileFor(idx)) {
+        const vol = perHour * share * (0.7 + rnd() * 0.6);
+        rows.push([t, n._id, cat, app, vol * (1 - upShare), vol * upShare]);
+      }
+    }
+  });
+  return rows;
 }

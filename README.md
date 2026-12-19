@@ -1,6 +1,6 @@
 # UniFi Network Status & Monitoring Dashboard
 
-Real-time NOC-style status page for UniFi networks, available in **English and German**. The **Networks** page (`/`) shows WAN throughput with utilisation gauges against the "Expected ISP Speeds" configured in UniFi for the active WAN (failover included), a breakdown of the total WAN throughput by VLAN group (switchable between Mbit/s and percent) and consolidated VLAN groups with live traffic history. The **Hardware** page (`/hardware`) shows switches with a port matrix and access points, organised by device groups. It also provides voucher management for guest wifi access. Access is protected by a combined **password & Cloudflare Turnstile gate** and a separate **admin area** for grouping networks/VLANs.
+Real-time NOC-style status page for UniFi networks, available in **English and German**. The **Networks** page (`/`) shows WAN throughput with utilisation gauges against the "Expected ISP Speeds" configured in UniFi for the active WAN (failover included), a breakdown of the total WAN throughput by VLAN group (switchable between Mbit/s and percent), the top 5 services by data volume per household from UniFi DPI and consolidated VLAN groups with live traffic history. The **Hardware** page (`/hardware`) shows switches with a port matrix and access points, organised by device groups. It also provides voucher management for guest wifi access. Access is protected by a combined **password & Cloudflare Turnstile gate** and a separate **admin area** for grouping networks/VLANs.
 
 - **Stack:** Next.js 15 (App Router) · TypeScript · Tailwind CSS · Lucide · Recharts · SQLite (`better-sqlite3`) · `jose` (JWT)
 - **Operation:** locally built container image with Podman / `podman-compose` (no registry build, no GitHub Actions)
@@ -20,6 +20,7 @@ Browser ──► middleware.ts (checks the JWT cookie: viewer / admin)
      ├─ lib/unifi/client.ts     UniFi API client (API key or login + CSRF, self-signed TLS)
      ├─ lib/unifi/poller.ts     Background poller per site + in-memory ring buffer (history)
      ├─ lib/history.ts          Long-term history in SQLite (traffic per VLAN, failover, WAN data volume)
+     ├─ lib/dpi.ts              Top services per household from UniFi DPI (hourly volume per network and app)
      ├─ lib/unifi/aggregate.ts  Group aggregation, privacy, hardware normalisation
      ├─ lib/i18n/               Translations (English / German) and language detection
      └─ lib/db.ts               SQLite: groups, network options, settings (/app/data/dashboard.db)
@@ -28,7 +29,8 @@ Browser ──► middleware.ts (checks the JWT cookie: viewer / admin)
 - **Backend for frontend:** The browser never talks to the controller directly. Credentials stay on the server; CORS and self-signed certificates (`UNIFI_VERIFY_SSL=false`) are handled in the BFF.
 - **Poller & ring buffer:** Each site is polled every `POLLING_INTERVAL_MS`; every sample stores downstream/upstream and client count per network as well as the WAN throughput. The buffer keeps the last `HISTORY_MINUTES` (default 30). Group histories are computed by summing the contained VLANs. This short-term history is volatile (lost on restart).
 - **Long-term history (SQLite):** the poller also writes 1-minute averages per network and of the WAN total (kept for 24 h, then as 15-minute averages for 7 days), which WAN carries the internet traffic (failover periods, 90 days) and the data volume per WAN and day (from the gateway byte counters, otherwise from the rates). It feeds the tiles *History by network* and *Failover history*. Day and month boundaries use the server time zone: set `TZ` (e.g. `Europe/Berlin`).
-- **UniFi endpoints:** `stat/device`, `stat/sta`, `rest/networkconf` (cached for 60 s), `stat/health`, `self/sites`. Prefix `/proxy/network` for UniFi OS, no prefix for classic controllers.
+- **Top services per household (DPI):** every 10 minutes the poller reads the cumulative DPI counters per client (`stat/stadpi`, `by_app`), stores the growth per network, application and hour in SQLite (31 days) and sums it up per VLAN group for 24 h, 7 days and 30 days. Needs *Traffic Identification* on the controller. The first reading after a start is only the baseline. Application and category names come from `lib/unifi/dpi-apps.json` (extracted from the UniFi Network web app via [unifi-network-app-categories](https://github.com/Ozark-Connect/unifi-network-app-categories)); DPI `rx_bytes` is treated as download.
+- **UniFi endpoints:** `stat/device`, `stat/sta`, `rest/networkconf` (cached for 60 s), `stat/health`, `self/sites`, `stat/stadpi` (top services). Prefix `/proxy/network` for UniFi OS, no prefix for classic controllers.
 - **Client-to-VLAN mapping:** `network_id` → network name → subnet match of the client IP.
 - **Traffic direction:** `tx_bytes-r` (or `wired-tx_bytes-r`) from the infrastructure's point of view = **download** to the client, `rx_bytes-r` = **upload**.
 
@@ -100,7 +102,8 @@ The admin area is laid out like macOS System Settings: a sidebar on the left wit
 7. **Internet connections:** the provider shown in each WAN tile comes from the gateway's per-WAN geo lookup. If UniFi detects none (or the wrong one, e.g. for a 5G/LTE backup), enter the provider name here; an entered name always takes precedence. *Data per month* and *resets on day* set a monthly allowance (e.g. of a 5G/LTE backup); usage against it appears in the *Failover history* tile.
 8. **All networks:** hide (*Show*) or anonymise (*Anonymous*) individual VLANs; *Show networks without a group* controls whether ungrouped networks appear as individual cards.
 9. **Devices:** combine switches and APs (name · model · MAC, with search) into groups such as "Basement rack" or "Outdoor". Devices are assigned by MAC address, so the assignment survives renaming. Groups can be sorted and hidden; ungrouped devices appear as "More switches" / "More access points" (can be switched off).
-10. **General:** controller and database health, reload data, interface language and default language for visitors, "Leave admin mode" and sign out.
+10. **Top services per household (DPI):** show the tile *Top services per household* (WAN area), the top 3 strip in the group tiles and the top 5 in the group detail view on the main dashboard only, on status pages too, or not at all (then no DPI data is read). *Anonymised groups as categories only* shows e.g. "Streaming" instead of "Netflix" for guests and neighbours. The status row shows the last DPI reading.
+11. **General:** controller and database health, reload data, interface language and default language for visitors, "Leave admin mode" and sign out.
 
 All settings are stored in `data/dashboard.db` (SQLite, WAL mode). If the directory is not writable, the dashboard keeps running with an in-memory database; the admin area shows a warning and the log names the path and UID.
 
@@ -231,7 +234,8 @@ npm run typecheck       # also catches missing German translations
 | `GET` / `POST` | `/api/admin/device-groups` | admin | read/create device groups |
 | `PUT` / `DELETE` | `/api/admin/device-groups/:id` | admin | update/delete a device group |
 | `PUT` | `/api/admin/device-groups/order` | admin | order of the device groups |
-| `GET` / `PUT` | `/api/admin/settings` | admin | global settings (incl. `defaultLanguage`) |
+| `GET` / `PUT` | `/api/admin/settings` | admin | global settings (incl. `defaultLanguage`, `topServices` = off/main/all, `topServicesCategoriesOnly`) |
+| `GET` | `/api/admin/top-services?site=` | admin | status of the DPI readings (last reading, clients, error) |
 | `GET` / `POST` | `/api/admin/status-pages` | admin | read/create status pages |
 | `PUT` / `DELETE` | `/api/admin/status-pages/:id` | admin | update/delete a status page |
 | `GET` / `POST` | `/api/admin/users` | admin | read/create users |

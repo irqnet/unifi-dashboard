@@ -6,9 +6,11 @@
  */
 import 'server-only';
 import { getConfig } from '../env';
+import { getSettings } from '../db';
 import { recordPoll } from '../history';
 import { UniFiClient } from './client';
-import { MOCK_SITES, mockSiteData } from './mock';
+import { MOCK_SITES, mockSiteData, mockStationDpi } from './mock';
+import { maybeCollectDpi } from '../dpi';
 import type { RawClient, RawDevice, RawNetwork, RawSite, SiteRawData } from './types';
 
 /** [down bps, up bps, total clients, wired clients] */
@@ -266,6 +268,11 @@ class Poller {
       st.gwRates = gatewayNetRates(st.gwCounters, st.gwRates, gw, data.networks, sample.t);
       st.history.push(sample);
       recordPoll(site, sample, data);
+      if (getSettings().topServices !== 'off') {
+        maybeCollectDpi(site, data, clientNet, () => (this.cfg.unifi.mock ? Promise.resolve(mockStationDpi(site, data)) : this.api().stationDpi(site)), {
+          mock: this.cfg.unifi.mock,
+        });
+      }
       st.data = data;
       st.clientNet = clientNet;
       st.lastPoll = Date.now();

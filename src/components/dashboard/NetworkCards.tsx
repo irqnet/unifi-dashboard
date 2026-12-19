@@ -4,8 +4,9 @@ import { ArrowDown, ArrowUp, Cable, ChevronRight, EyeOff, Layers, Network, Wifi 
 import { useT } from '@/components/i18n/I18nProvider';
 import { formatBps } from '@/lib/format';
 import type { TFunction } from '@/lib/i18n/translate';
-import type { ClientCounts, GroupView, NetworkView } from '@/lib/views';
+import type { ClientCounts, GroupServices, GroupView, NetworkView, TopServicesView } from '@/lib/views';
 import type { TileDef } from './TileGrid';
+import { ServiceStrip } from './TopServicesPanel';
 import { TrafficChart } from './TrafficChart';
 
 export type DetailTarget = { kind: 'group'; group: GroupView } | { kind: 'network'; network: NetworkView };
@@ -53,7 +54,18 @@ export function VlanTag({ vlan }: { vlan: number | null }) {
   );
 }
 
-export function GroupCard({ group, networks, onOpen }: { group: GroupView; networks: Record<string, NetworkView>; onOpen: () => void }) {
+export function GroupCard({
+  group,
+  networks,
+  services,
+  onOpen,
+}: {
+  group: GroupView;
+  networks: Record<string, NetworkView>;
+  /** Top services of the last 24 h, if enabled */
+  services?: GroupServices;
+  onOpen: () => void;
+}) {
   const t = useT();
   const nets = group.networkIds.map((id) => networks[id]).filter(Boolean);
   return (
@@ -81,6 +93,7 @@ export function GroupCard({ group, networks, onOpen }: { group: GroupView; netwo
       <div className="relative -mx-1 mt-3 min-h-[48px] flex-1">
         <TrafficChart id={`grp-${group.id}`} data={group.history} axes={false} fill />
       </div>
+      <ServiceStrip data={services} />
       <div className="mt-3 hidden flex-wrap gap-1.5 @[15rem]:flex">
         {nets.map((n) => (
           <span key={n.id} className="inline-flex items-center gap-1 rounded-md bg-noc-raised px-2 py-0.5 text-[11px] text-noc-muted ring-1 ring-inset ring-noc-line">
@@ -133,11 +146,13 @@ export function networkTiles({
   groups,
   networks,
   ungrouped,
+  services,
   onOpen,
 }: {
   groups: GroupView[];
   networks: Record<string, NetworkView>;
   ungrouped: string[];
+  services?: TopServicesView;
   onOpen: (target: DetailTarget) => void;
   /** Reserved for translated tile titles; network/group names are user data. */
   t?: TFunction;
@@ -163,7 +178,7 @@ export function networkTiles({
         title: g.name,
         w: 4,
         h: 2,
-        render: () => <GroupCard group={g} networks={networks} onOpen={() => onOpen({ kind: 'group', group: g })} />,
+        render: () => <GroupCard group={g} networks={networks} services={services?.ranges['24']?.[g.id]} onOpen={() => onOpen({ kind: 'group', group: g })} />,
       });
     }
   }

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useT } from '@/components/i18n/I18nProvider';
 import type { MessageKey } from '@/lib/i18n/translate';
 import type { AdminNetwork, AdminWan } from '@/lib/views';
+import { TopServicesSection } from './TopServicesSection';
 import { WanOtherSection } from './WanOtherSection';
 import { GroupEditor, type AdminGroup, type GroupDraft } from './GroupEditor';
 import { ColorDot, EmptyRow, Group, LinkButton, LoadingRow, PageHeader, Pill, PrimaryButton, Row, Switch, SwitchRow, TextInput, type Api } from './ui';
@@ -367,6 +368,8 @@ export function NetworksSection({
       </Group>
 
       <WanOtherSection site={site} api={api} reloadSignal={reloadSignal} onError={onError} />
+
+      <TopServicesSection site={site} api={api} reloadSignal={reloadSignal} onError={onError} />
 
       {editing === 'new' && (
         <GroupEditor isNew initial={EMPTY_DRAFT} networks={networks} groups={groups} onSave={(d) => save('new', d)} onCancel={() => setEditing(null)} />

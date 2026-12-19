@@ -235,6 +235,17 @@ function migrate(db: Database.Database) {
       tx_bytes REAL NOT NULL DEFAULT 0,
       PRIMARY KEY (site, wan_key, day)
     ) WITHOUT ROWID;
+    -- Data volume per network and DPI application (UniFi Traffic Identification), hourly
+    CREATE TABLE IF NOT EXISTS dpi_usage (
+      site TEXT NOT NULL,
+      hour INTEGER NOT NULL,
+      net_id TEXT NOT NULL,
+      cat INTEGER NOT NULL,
+      app INTEGER NOT NULL,
+      rx_bytes REAL NOT NULL DEFAULT 0,
+      tx_bytes REAL NOT NULL DEFAULT 0,
+      PRIMARY KEY (site, hour, net_id, cat, app)
+    ) WITHOUT ROWID;
     -- Last byte counters of the gateway per WAN (to count the volume across restarts)
     CREATE TABLE IF NOT EXISTS wan_counters (
       site TEXT NOT NULL,
@@ -444,12 +455,19 @@ export interface AppSettings {
   showWanOther: boolean;
   /** Source of the per-network rates: gateway counters if available (auto) or always client rates */
   wanSplitSource: WanSplitSource;
+  /** "Top services per household" (DPI): off, main dashboard only, or also on status pages */
+  topServices: TopServicesMode;
+  /** Anonymised groups show service categories instead of service names */
+  topServicesCategoriesOnly: boolean;
 }
+
+export type TopServicesMode = 'off' | 'main' | 'all';
+export const isTopServicesMode = (v: unknown): v is TopServicesMode => v === 'off' || v === 'main' || v === 'all';
 
 export type WanSplitSource = 'auto' | 'clients';
 export const isWanSplitSource = (v: unknown): v is WanSplitSource => v === 'auto' || v === 'clients';
 
-const BOOL_SETTINGS = ['showUngrouped', 'showUngroupedDevices', 'allowSharedAccess', 'showWanOther'] as const;
+const BOOL_SETTINGS = ['showUngrouped', 'showUngroupedDevices', 'allowSharedAccess', 'showWanOther', 'topServicesCategoriesOnly'] as const;
 const DEFAULT_SETTINGS: AppSettings = {
   showUngrouped: true,
   showUngroupedDevices: true,
@@ -457,6 +475,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultLanguage: DEFAULT_LOCALE,
   showWanOther: true,
   wanSplitSource: 'auto',
+  topServices: 'main',
+  topServicesCategoriesOnly: true,
 };
 
 export function getSettings(): AppSettings {
@@ -466,6 +486,7 @@ export function getSettings(): AppSettings {
     if ((BOOL_SETTINGS as readonly string[]).includes(r.key)) out[r.key as (typeof BOOL_SETTINGS)[number]] = r.value === 'true';
     else if (r.key === 'defaultLanguage' && isLocale(r.value)) out.defaultLanguage = r.value;
     else if (r.key === 'wanSplitSource' && isWanSplitSource(r.value)) out.wanSplitSource = r.value;
+    else if (r.key === 'topServices' && isTopServicesMode(r.value)) out.topServices = r.value;
   }
   return out;
 }
@@ -477,6 +498,7 @@ export function updateSettings(patch: Partial<AppSettings>): AppSettings {
   for (const key of BOOL_SETTINGS) if (patch[key] !== undefined) stmt.run(key, String(patch[key]));
   if (patch.defaultLanguage && isLocale(patch.defaultLanguage)) stmt.run('defaultLanguage', patch.defaultLanguage);
   if (isWanSplitSource(patch.wanSplitSource)) stmt.run('wanSplitSource', patch.wanSplitSource);
+  if (isTopServicesMode(patch.topServices)) stmt.run('topServices', patch.topServices);
   return getSettings();
 }
 
