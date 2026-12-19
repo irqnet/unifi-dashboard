@@ -4,9 +4,10 @@ import { ArrowDown, ArrowUp, Cable, EyeOff, Wifi, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useT } from '@/components/i18n/I18nProvider';
 import { formatBps } from '@/lib/format';
-import type { ClientRow, NetworkView } from '@/lib/views';
+import type { ClientRow, NetworkView, TopServicesView } from '@/lib/views';
 import type { DetailTarget } from './NetworkCards';
 import { VlanTag } from './NetworkCards';
+import { ServicesSection } from './TopServicesPanel';
 import { TrafficChart } from './TrafficChart';
 
 function ClientTable({ rows, networks, showNetwork }: { rows: ClientRow[]; networks: Record<string, NetworkView>; showNetwork: boolean }) {
@@ -53,11 +54,13 @@ function ClientTable({ rows, networks, showNetwork }: { rows: ClientRow[]; netwo
 export function DetailDrawer({
   target,
   networks,
+  services,
   onClose,
   onOpen,
 }: {
   target: DetailTarget;
   networks: Record<string, NetworkView>;
+  services?: TopServicesView;
   onClose: () => void;
   onOpen: (target: DetailTarget) => void;
 }) {
@@ -124,6 +127,8 @@ export function DetailDrawer({
           </div>
           <TrafficChart id={`detail-${item.id}`} data={item.history} height={200} />
         </div>
+
+        {isGroup && services && <ServicesSection groupId={target.group.id} services={services} />}
 
         {isGroup && memberNets.length > 0 && (
           <div className="mb-6">

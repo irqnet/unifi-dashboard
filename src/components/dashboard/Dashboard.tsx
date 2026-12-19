@@ -18,6 +18,7 @@ import { WanSplitPanel } from './WanSplitPanel';
 import { FailoverPanel } from './FailoverPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { TopClientsPanel } from './TopClientsPanel';
+import { TopServicesPanel } from './TopServicesPanel';
 
 type Selected = { kind: 'group' | 'network'; id: string } | null;
 
@@ -173,6 +174,10 @@ export function Dashboard({
       if (data.groups.length) {
         extra.push({ id: 'wan:history', title: t('history.title'), w: 12, h: 2, section: 'wan', fullBelowLg: true, render: () => <HistoryPanel site={siteId} groups={data.groups} /> });
       }
+      const services = data.topServices;
+      if (services && data.groups.length) {
+        extra.push({ id: 'wan:services', title: t('services.title'), w: 12, h: 3, section: 'wan', fullBelowLg: true, render: () => <TopServicesPanel groups={data.groups} services={services} /> });
+      }
       const multi = links.length > 1;
       extra.push({
         id: 'wan:top',
@@ -186,11 +191,15 @@ export function Dashboard({
       if (multi) {
         extra.push({ id: 'wan:failover', title: t('failover.title'), w: 6, h: 2, section: 'wan', fullBelowLg: true, render: () => <FailoverPanel site={siteId} /> });
       }
-      return [...kpis, ...wans, ...extra, ...networkTiles({ groups: data.groups, networks: data.networks, ungrouped: data.ungrouped, onOpen: open, t }).map(inNet)];
+      return [...kpis, ...wans, ...extra, ...networkTiles({ groups: data.groups, networks: data.networks, ungrouped: data.ungrouped, services: data.topServices, onOpen: open, t }).map(inNet)];
     }
     if (view === 'hardware') return [...kpis, ...hardwareTiles(data, t)];
     const showWan = !!data.statusPage?.showWan;
-    const nets = networkTiles({ groups: data.groups, networks: data.networks, ungrouped: [], onOpen: open, t }).map(inNet);
+    const nets = networkTiles({ groups: data.groups, networks: data.networks, ungrouped: [], services: data.topServices, onOpen: open, t }).map(inNet);
+    const statusServices = data.topServices;
+    if (statusServices && data.groups.length) {
+      nets.push({ id: 'net:services', title: t('services.title'), w: 12, h: 3, section: 'net', fullBelowLg: true, render: () => <TopServicesPanel groups={data.groups} services={statusServices} /> });
+    }
     return [
       ...(showWan ? [...kpis, ...wans] : []),
       ...nets,
@@ -320,7 +329,7 @@ export function Dashboard({
           ))}
       </main>
 
-      {detail && data && !editing && <DetailDrawer target={detail} networks={data.networks} onClose={() => setSelected(null)} onOpen={open} />}
+      {detail && data && !editing && <DetailDrawer target={detail} networks={data.networks} services={data.topServices} onClose={() => setSelected(null)} onOpen={open} />}
     </>
   );
 }

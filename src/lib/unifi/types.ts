@@ -232,3 +232,16 @@ export interface RawGuest {
   rx_bytes?: number;
   tx_bytes?: number;
 }
+
+/** One DPI counter (cumulative bytes) of a client for an application, from stat/stadpi by_app. */
+export interface RawDpiEntry {
+  app: number;
+  cat: number;
+  rx_bytes?: number;
+  tx_bytes?: number;
+}
+
+export interface RawStaDpi {
+  mac: string;
+  by_app?: RawDpiEntry[];
+}

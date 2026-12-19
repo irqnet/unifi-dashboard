@@ -8,7 +8,7 @@
 import 'server-only';
 import { Agent, fetch as undiciFetch, type Dispatcher } from 'undici';
 import { getConfig } from '../env';
-import type { RawClient, RawDevice, RawGuest, RawHealth, RawNetwork, RawSite, RawSpeedtest, RawVoucher, SiteRawData, UniFiEnvelope } from './types';
+import type { RawClient, RawDevice, RawGuest, RawHealth, RawNetwork, RawSite, RawSpeedtest, RawStaDpi, RawVoucher, SiteRawData, UniFiEnvelope } from './types';
 
 type Flavor = 'unifios' | 'classic';
 
@@ -250,6 +250,11 @@ export class UniFiClient {
 
   networks(site: string) {
     return this.get<RawNetwork>(`/api/s/${encodeURIComponent(site)}/rest/networkconf`);
+  }
+
+  /** DPI counters per client and application (needs Traffic Identification in UniFi). */
+  stationDpi(site: string) {
+    return this.post<RawStaDpi>(`/api/s/${encodeURIComponent(site)}/stat/stadpi`, { type: 'by_app' });
   }
 
   health(site: string) {

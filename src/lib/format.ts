@@ -45,3 +45,15 @@ export function formatSpeed(mbit: number): string {
   if (mbit >= 1000) return `${mbit % 1000 === 0 ? mbit / 1000 : (mbit / 1000).toFixed(1)}G`;
   return `${mbit}M`;
 }
+
+/** Data volume in bytes (decimal units, like UniFi). */
+export function formatBytes(bytes: number, tag: string): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = Math.max(0, bytes);
+  let i = 0;
+  while (v >= 1000 && i < units.length - 1) {
+    v /= 1000;
+    i++;
+  }
+  return `${v.toLocaleString(tag, { maximumFractionDigits: v < 10 && i > 0 ? 1 : 0 })} ${units[i]}`;
+}

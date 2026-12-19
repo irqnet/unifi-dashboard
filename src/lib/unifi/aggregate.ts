@@ -22,6 +22,7 @@ import type {
   RadioView,
   SwitchView,
   SystemStatus,
+  TopServicesView,
   TrafficPoint,
   WanLinkView,
   WanView,
@@ -30,6 +31,7 @@ import { CONTROLLER_ERROR } from '../views';
 import { clientRates, getPoller, type Sample } from './poller';
 import { findActiveWan, wanKey } from './wan';
 import { computeWanSplit, VPN_PURPOSES } from './wanSplit';
+import { topServices } from '../dpi';
 
 export { findActiveWan };
 import type { RawDevice, RawNetwork } from './types';
@@ -515,6 +517,23 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
     showOther: settings.showWanOther,
   });
 
+  // Top services per group (DPI): main dashboard unless switched off, status pages only on request
+  let topServicesView: TopServicesView | undefined;
+  if (groupViews.length && (scope ? settings.topServices === 'all' : settings.topServices !== 'off')) {
+    try {
+      topServicesView = topServices(
+        site,
+        groupViews.map((g) => ({
+          id: g.id,
+          networkIds: g.networkIds,
+          categoriesOnly: settings.topServicesCategoriesOnly && (g.anonymized || g.networkIds.some((id) => networks[id]?.anonymized)),
+        })),
+      );
+    } catch (err) {
+      console.error('[dpi] Top services failed:', (err as Error).message);
+    }
+  }
+
   const allRows = Array.from(clientsByNet.values()).flat();
   const allCounts = scope ? counts(allRows) : counts(data.clients.map((c) => ({ wired: !!c.is_wired }) as ClientRow));
 
@@ -554,6 +573,7 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
       ungroupedSwitches: [],
       ungroupedAps: [],
       wanSplit: scope.page.showWan ? wanSplit : undefined,
+      topServices: topServicesView,
       statusPage: {
         slug: scope.page.slug,
         title: scope.page.title,
@@ -592,6 +612,7 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
     ungroupedSwitches,
     ungroupedAps,
     wanSplit,
+    topServices: topServicesView,
   };
 }
 

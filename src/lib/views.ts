@@ -189,6 +189,39 @@ export interface DashboardPayload {
   wanSplit?: WanSplitView;
   /** Set when the response is restricted to a status page */
   statusPage?: StatusPageInfo;
+  /** "Top services per household" (DPI); missing when switched off for this view */
+  topServices?: TopServicesView;
+}
+
+export type ServiceRange = '24' | '168' | '720';
+export type ServiceDir = 'sum' | 'down' | 'up';
+
+export interface ServiceItem {
+  /** a:<cat>:<app> for an application, c:<cat> for a category */
+  id: string;
+  kind: 'app' | 'cat';
+  /** Application or category name as UniFi knows it (English) */
+  name: string;
+  cat: number;
+  /** Bytes in the time range */
+  down: number;
+  up: number;
+}
+
+export interface GroupServices {
+  /** All services of the group: [down, up] bytes */
+  total: [number, number];
+  /** Top 5 by total, download and upload */
+  top: Record<ServiceDir, ServiceItem[]>;
+}
+
+export interface TopServicesView {
+  /** Per time range (hours) and group id; groups without data are missing */
+  ranges: Record<ServiceRange, Record<string, GroupServices>>;
+  /** Time of the last DPI reading */
+  lastAt: number | null;
+  /** Groups that only show categories */
+  categoriesOnly: string[];
 }
 
 /**
