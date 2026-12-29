@@ -527,6 +527,7 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
           id: g.id,
           networkIds: g.networkIds,
           categoriesOnly: settings.topServicesCategoriesOnly && (g.anonymized || g.networkIds.some((id) => networks[id]?.anonymized)),
+          anonymousNetworks: g.networkIds.filter((id) => g.anonymized || networks[id]?.anonymized),
         })),
       );
     } catch (err) {
