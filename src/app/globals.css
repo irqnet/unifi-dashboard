@@ -210,14 +210,39 @@ html.no-flexgap button.flex-col:not(.items-center) {
   align-items: stretch;
 }
 /* Buttons cannot be grid containers there: value columns to the right of a flexible first one */
-html.no-flexgap button.grid {
+html.no-flexgap:not(.no-grid) button.grid {
   display: flex;
 }
-html.no-flexgap button.grid > * + * {
+html.no-flexgap:not(.no-grid) button.grid > * + * {
   margin-left: 1.5rem;
 }
-html.no-flexgap button.grid > :first-child {
+html.no-flexgap:not(.no-grid) button.grid > :first-child {
   flex: 1 1 0%;
+}
+/* Chromium 53: tile grid as wrapping rows (only at TV width), no position: sticky */
+html.no-grid .tile-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 -14px -14px 0;
+}
+html.no-grid .tile-cell {
+  display: flex;
+  width: calc(100% / 12 * var(--span-lg) - 14px);
+  min-height: calc(108px * var(--rows) + 14px * (var(--rows) - 1));
+  margin: 0 14px 14px 0;
+}
+html.no-grid .tile-cell > * {
+  flex: 1 1 100%;
+  min-width: 0;
+  height: auto;
+}
+html.no-grid header {
+  position: fixed;
+  left: 0;
+  right: 0;
+}
+html.no-grid header ~ main {
+  padding-top: 4.5rem;
 }
 /* No backdrop-filter either: content would shine through the header */
 html.no-flexgap header {

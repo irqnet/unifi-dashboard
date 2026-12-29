@@ -71,8 +71,12 @@ function useRemoteControl() {
       if (e.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        const scroller = dialog?.querySelector<HTMLElement>('.overflow-y-auto') ?? window;
-        scroller.scrollBy({ top: (e.key === 'ArrowDown' ? 0.6 : -0.6) * window.innerHeight, behavior: 'smooth' });
+        const scroller = dialog?.querySelector<HTMLElement>('.overflow-y-auto') ?? document.scrollingElement;
+        if (!scroller) return;
+        const top = (e.key === 'ArrowDown' ? 0.6 : -0.6) * window.innerHeight;
+        // Chromium 53 has neither smooth scrolling nor Element.scrollBy
+        if ('scrollBehavior' in document.documentElement.style) scroller.scrollBy({ top, behavior: 'smooth' });
+        else scroller.scrollTop += top;
       } else if (!dialog && e.key === 'ArrowRight' && pathname === '/') {
         router.replace('/hardware');
       } else if (!dialog && e.key === 'ArrowLeft' && pathname === '/hardware') {
