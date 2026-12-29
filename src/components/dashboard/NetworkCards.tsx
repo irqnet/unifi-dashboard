@@ -21,10 +21,10 @@ function ClientSplit({ c }: { c: ClientCounts }) {
       </div>
       <div className="hidden space-y-0.5 pb-0.5 text-xs text-noc-muted @[15rem]:block">
         <div className="flex items-center gap-1.5">
-          <Cable className="h-3 w-3" /> <span className="font-mono tabular-nums text-noc-text">{c.wired}</span> LAN
+          <Cable className="h-3 w-3" /> <span className="font-mono tabular-nums text-noc-text">{c.wired}</span> <span>LAN</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <Wifi className="h-3 w-3" /> <span className="font-mono tabular-nums text-noc-text">{c.wireless}</span> {t('common.wlan')}
+          <Wifi className="h-3 w-3" /> <span className="font-mono tabular-nums text-noc-text">{c.wireless}</span> <span>{t('common.wlan')}</span>
         </div>
       </div>
     </div>
@@ -97,7 +97,7 @@ export function GroupCard({
       <div className="mt-3 hidden flex-wrap gap-1.5 @[15rem]:flex">
         {nets.map((n) => (
           <span key={n.id} className="inline-flex items-center gap-1 rounded-md bg-noc-raised px-2 py-0.5 text-[11px] text-noc-muted ring-1 ring-inset ring-noc-line">
-            {n.name}
+            <span>{n.name}</span>
             <span className="font-mono opacity-70">{n.vlan ?? '–'}</span>
           </span>
         ))}

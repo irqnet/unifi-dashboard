@@ -8,7 +8,7 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'no
 import { promisify } from 'node:util';
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { getSettings, getStatusPageBySlug, getUser, listStatusPages, listStatusPagesForUser, type StatusPage } from './db';
+import { checkTvDevice, getSettings, getStatusPageBySlug, getUser, listStatusPages, listStatusPagesForUser, type StatusPage } from './db';
 import { getAuthConfig } from './env';
 import { SESSION_COOKIE, SessionPayload, verifySessionToken } from './session';
 import { apiError } from '@/lib/i18n/server';
@@ -112,6 +112,7 @@ export function getDummyHash(): Promise<string> {
 /**
  * Reads and validates the session. User accounts are additionally checked against the DB
  * (deleted, disabled, password/role changed → session invalid).
+ * Paired TVs are valid as long as their entry exists (removed in the admin area → session invalid).
  * Shared access (viewer) becomes invalid as soon as it is switched off in the admin area.
  */
 export async function getSession(): Promise<SessionPayload | null> {
@@ -123,6 +124,8 @@ export async function getSession(): Promise<SessionPayload | null> {
     if (s.role === 'admin' && !user.isAdmin) return { ...s, role: 'user' };
     return s;
   }
+  // Paired TVs have their own access, independent of the shared access switch
+  if (s.tv) return checkTvDevice(s.tv.id, s.tv.key) ? s : null;
   if (s.role === 'viewer' && !getSettings().allowSharedAccess) return null;
   return s;
 }

@@ -230,6 +230,20 @@ export const en = {
   'users.you': '(you)',
   'users.disabledPill': 'locked',
   'users.noPage': 'No page',
+
+  'tvs.title': 'TVs',
+  'tvs.connect': 'Connect TV',
+  'tvs.footer': 'TVs with the webOS app see the full overview without signing in, but cannot change anything. Removing a TV ends its access immediately.',
+  'tvs.empty': 'No TV connected yet.',
+  'tvs.code': 'Code on the TV',
+  'tvs.codeHint': 'Open the app on the TV. It shows a code that is valid for 10 minutes. Only enter a code you can see on your own TV.',
+  'tvs.namePlaceholder': 'e.g. Living room',
+  'tvs.codeRequired': 'Enter the 6 characters shown on the TV.',
+  'tvs.edit': 'TV',
+  'tvs.delete': 'Remove TV',
+  'tvs.deleteHint': 'The TV then shows a new code and has to be connected again.',
+  'tvs.lastSeen': 'Last active {date}',
+  'tvs.neverSeen': 'Not active yet',
 } as const;
 
 export const de: Record<keyof typeof en, string> = {
@@ -463,4 +477,18 @@ export const de: Record<keyof typeof en, string> = {
   'users.you': '(du)',
   'users.disabledPill': 'gesperrt',
   'users.noPage': 'Keine Seite',
+
+  'tvs.title': 'Fernseher',
+  'tvs.connect': 'Fernseher verbinden',
+  'tvs.footer': 'Fernseher mit der webOS-App sehen die Gesamtansicht ohne Login, können aber nichts ändern. Entfernst du einen Fernseher, endet sein Zugang sofort.',
+  'tvs.empty': 'Noch kein Fernseher verbunden.',
+  'tvs.code': 'Code am Fernseher',
+  'tvs.codeHint': 'Öffne die App auf dem Fernseher. Sie zeigt einen Code, der 10 Minuten gilt. Gib nur einen Code ein, den du auf deinem eigenen Fernseher siehst.',
+  'tvs.namePlaceholder': 'z. B. Wohnzimmer',
+  'tvs.codeRequired': 'Gib die 6 Zeichen ein, die der Fernseher zeigt.',
+  'tvs.edit': 'Fernseher',
+  'tvs.delete': 'Fernseher entfernen',
+  'tvs.deleteHint': 'Der Fernseher zeigt danach einen neuen Code und muss neu verbunden werden.',
+  'tvs.lastSeen': 'Zuletzt aktiv {date}',
+  'tvs.neverSeen': 'Noch nicht aktiv',
 };

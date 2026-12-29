@@ -4,6 +4,7 @@
  */
 import 'server-only';
 import Database from 'better-sqlite3';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getConfig } from './env';
@@ -187,6 +188,14 @@ function migrate(db: Database.Database) {
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       page_id INTEGER NOT NULL REFERENCES status_pages(id) ON DELETE CASCADE,
       PRIMARY KEY (user_id, page_id)
+    );
+    -- TVs paired with the webOS app (read-only access until removed)
+    CREATE TABLE IF NOT EXISTS tv_devices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      key_hash TEXT NOT NULL,
+      last_seen_at INTEGER,
+      created_at INTEGER NOT NULL
     );
     -- Tile layouts: user_id 0 = default layout (set by an admin), otherwise user account
     CREATE TABLE IF NOT EXISTS dashboard_layouts (
@@ -914,4 +923,46 @@ export function saveLayout(userId: number, scope: string, layout: TileLayout) {
 
 export function deleteLayout(userId: number, scope: string) {
   getDb().prepare('DELETE FROM dashboard_layouts WHERE user_id = ? AND scope = ?').run(userId, scope);
+}
+
+// --- Paired TVs ----------------------------------------------------------------
+export interface TvDevice {
+  id: number;
+  name: string;
+  /** Unix time in ms, null = has not opened the dashboard yet */
+  lastSeenAt: number | null;
+  createdAt: number;
+}
+
+const TV_SEEN_INTERVAL_MS = 60_000;
+const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
+
+export function listTvDevices(): TvDevice[] {
+  return getDb()
+    .prepare('SELECT id, name, last_seen_at AS lastSeenAt, created_at AS createdAt FROM tv_devices ORDER BY id ASC')
+    .all() as TvDevice[];
+}
+
+/** Creates a TV and returns its secret key; only the hash is stored. */
+export function createTvDevice(name: string): { id: number; key: string } {
+  const key = randomBytes(32).toString('base64url');
+  const res = getDb().prepare('INSERT INTO tv_devices (name, key_hash, created_at) VALUES (?, ?, ?)').run(name, sha256(key), Date.now());
+  return { id: Number(res.lastInsertRowid), key };
+}
+
+export function deleteTvDevice(id: number): boolean {
+  return getDb().prepare('DELETE FROM tv_devices WHERE id = ?').run(id).changes > 0;
+}
+
+/** True if the TV is still paired; also records when it was last seen. */
+export function checkTvDevice(id: number, key: string): boolean {
+  const row = getDb().prepare('SELECT key_hash, last_seen_at FROM tv_devices WHERE id = ?').get(id) as
+    | { key_hash: string; last_seen_at: number | null }
+    | undefined;
+  if (!row || !timingSafeEqual(Buffer.from(row.key_hash), Buffer.from(sha256(key)))) return false;
+  const now = Date.now();
+  if (now - (row.last_seen_at ?? 0) > TV_SEEN_INTERVAL_MS) {
+    getDb().prepare('UPDATE tv_devices SET last_seen_at = ? WHERE id = ?').run(now, id);
+  }
+  return true;
 }

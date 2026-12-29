@@ -51,6 +51,7 @@ The whole interface (dashboard, hardware, status pages, gate and login, admin ar
 | `/gate`, `/api/auth/verify`, `/api/health`, `/api/locale` | – (public) | – |
 | `/`, `/hardware`, `/api/unifi/*` | `viewer` or `admin` | gate page or `401`; role `user` → own status pages |
 | `/s/<address>`, `/api/status/<address>` | page marked public, `viewer`, `admin` or `user` with assignment | gate page or `401/403` |
+| `/tv`, `/api/auth/tv` | – (public; a TV only gets access after an admin enters its code) | – |
 | `/admin/login`, `/api/auth/admin` | valid session | gate page or `401` |
 | `/admin`, `/vouchers`, `/api/admin/*` (GET/POST/PUT/DELETE) | `admin` | admin login or `401/403` |
 
@@ -112,6 +113,19 @@ All settings are stored in `data/dashboard.db` (SQLite, WAL mode). If the direct
 Under **Status pages** in the admin area you create pages with their own address (`/s/building-a`) and choose VLAN groups, device groups and optionally the WAN throughput for them. Groups hidden on the main dashboard can still appear on a status page. A page can be made **public** (no login and no Turnstile, e.g. for a wall display; MACs and WAN IP stay masked).
 
 Under **Users** you create accounts and share one or more status pages with them. After signing in, a viewer lands directly on their page (or on an overview at `/start` if they have several). Vouchers, the full hardware view and admin remain locked.
+
+## LG TV app (webOS)
+
+`webos/` contains a small app for LG TVs that opens the dashboard full screen. It is only a shell: the dashboard keeps running on your server, and the app contains nothing but its address.
+
+1. **Build the IPK** (needs Node.js): `webos/build.sh https://status.example.com` → `webos/dist/*.ipk`. The address must be reachable from the TV.
+2. **Install it** on a rooted TV or one in developer mode, e.g. with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) or `ares-install`.
+3. **Connect the TV:** the app shows a 6-character code (valid for 10 minutes). Enter it under *Admin → Users → TVs → Connect TV*.
+
+- **Access:** a connected TV sees the full overview without signing in, regardless of the shared access switch, but has no admin rights and cannot be upgraded with the admin password. Only a hash of its key is stored on the server. Removing the TV in the admin area ends its access immediately.
+- **Remote control:** up/down scrolls, left/right switches between *Networks* and *Hardware*, Back closes the detail view or leaves the app; the pointer works as a mouse.
+- **Display:** enlarged for viewing from a distance, dark unless changed in the header.
+- **Old TV browsers:** webOS 5 uses Chromium 68. `postcss-legacy-tv.cjs` generates CSS fallbacks for container queries, flex gaps and `inset`; `src/components/tv/tv-mode.ts` adds missing JavaScript functions; `transpilePackages` in `next.config.mjs` compiles dependencies with newer syntax. New dependencies that end up in the browser may have to be added there.
 
 ## Guest Wi-Fi vouchers (Admin → Vouchers)
 
@@ -240,6 +254,9 @@ npm run typecheck       # also catches missing German translations
 | `PUT` / `DELETE` | `/api/admin/status-pages/:id` | admin | update/delete a status page |
 | `GET` / `POST` | `/api/admin/users` | admin | read/create users |
 | `PUT` / `DELETE` | `/api/admin/users/:id` | admin | update/delete a user |
+| `POST` | `/api/auth/tv` | – | TV app: extend the session, or request and poll a pairing code |
+| `GET` / `POST` | `/api/admin/tvs` | admin | read TVs / connect a TV (`{ code, name }`) |
+| `DELETE` | `/api/admin/tvs/:id` | admin | remove a TV |
 | `GET` / `POST` | `/api/admin/vouchers?site=` | admin | read vouchers + presets / create vouchers |
 | `POST` | `/api/admin/vouchers/delete` | admin | revoke vouchers (`{ site, ids }`) |
 

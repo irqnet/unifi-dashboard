@@ -181,7 +181,7 @@ export function DashboardHeader({
             <ThemeSwitcher className="hidden md:inline-flex" />
             <LanguageSwitcher className="hidden md:inline-flex" />
             {!editing && (
-              <button type="button" onClick={onEdit} className={clsx(iconBtn, 'hidden w-auto gap-1.5 px-2.5 text-sm sm:flex')} title={t('header.arrangeTiles')}>
+              <button type="button" onClick={onEdit} className={clsx(iconBtn, 'tv-hide hidden w-auto gap-1.5 px-2.5 text-sm sm:flex')} title={t('header.arrangeTiles')}>
                 <PencilRuler className="h-4 w-4" />
                 <span className="hidden xl:inline">{t('header.arrange')}</span>
               </button>
@@ -190,11 +190,11 @@ export function DashboardHeader({
               <RefreshCw className={clsx('h-4 w-4', loading && 'animate-spin')} />
             </button>
             {!isStatus && (
-              <Link href="/admin" className={clsx(iconBtn, 'hidden lg:flex')} aria-label={t('header.admin')} title={t('header.admin')}>
+              <Link href="/admin" className={clsx(iconBtn, 'tv-hide hidden lg:flex')} aria-label={t('header.admin')} title={t('header.admin')}>
                 <Settings2 className="h-4 w-4" />
               </Link>
             )}
-            <span className="hidden lg:contents">{loginOrLogout}</span>
+            <span className="tv-hide hidden lg:contents">{loginOrLogout}</span>
 
             {/* Smaller screens: further settings in the menu */}
             <div ref={menuRef} className="relative lg:hidden">
