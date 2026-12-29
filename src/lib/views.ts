@@ -17,7 +17,10 @@ export interface ClientCounts {
 
 export interface ClientRow {
   key: string;
+  /** Host name; without one the IP, then the MAC */
   name: string;
+  /** true if UniFi knows a name (alias or host name) for the device */
+  named: boolean;
   ip: string | null;
   mac: string | null;
   wired: boolean;
@@ -211,6 +214,9 @@ export interface ServiceItem {
 export interface UnknownDevice {
   /** Device name; null for anonymised networks or devices without a name */
   name: string | null;
+  /** Last known IP and MAC (null for anonymised networks; MAC masked for visitors if configured) */
+  ip: string | null;
+  mac: string | null;
   down: number;
   up: number;
 }

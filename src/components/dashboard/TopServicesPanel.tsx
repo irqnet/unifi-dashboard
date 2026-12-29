@@ -190,7 +190,10 @@ function UnknownRow({ data, dir, total }: { data: GroupServices; dir: ServiceDir
               {devices.map((d) => (
                 <li key={d.n}>
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-noc-text">{d.name ?? t('services.device', { n: d.n })}</span>
+                    <span className="min-w-0 truncate">
+                      <span className="text-noc-text">{d.name ?? d.ip ?? d.mac ?? t('services.device', { n: d.n })}</span>
+                      {(d.name ? d.ip : d.ip && d.mac) && <span className="ml-2 font-mono text-[11px]">{d.name ? d.ip : d.mac}</span>}
+                    </span>
                     <span className="shrink-0 font-mono tabular-nums">{formatBytes(d.v, tag)}</span>
                   </div>
                   <div className="mt-1 h-1 overflow-hidden rounded-full bg-noc-line">

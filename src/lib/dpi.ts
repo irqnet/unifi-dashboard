@@ -55,8 +55,9 @@ interface SiteRec {
   counters: Map<string, [number, number]> | null;
   /** Last known network per client MAC (clients may go offline between readings) */
   macNet: Map<string, string>;
-  /** Last known name per client MAC */
+  /** Last known name and IP per client MAC */
   macName: Map<string, string>;
+  macIp: Map<string, string>;
   macLoaded: boolean;
   /** Last answer of the v2 traffic API per time range: MAC → usage */
   traffic: Record<ServiceRange, Map<string, RawTrafficUsage[]>> | null;
@@ -77,6 +78,7 @@ function rec(site: string): SiteRec {
       counters: null,
       macNet: new Map(),
       macName: new Map(),
+      macIp: new Map(),
       macLoaded: false,
       traffic: null,
       lastCleanup: 0,
@@ -98,27 +100,37 @@ export interface DpiFetchers {
 const errMsg = (err: unknown) => (err as Error)?.message || 'Unknown error';
 
 /** Remembers the network of every client seen online (in memory and SQLite). */
-function rememberNetworks(site: string, r: SiteRec, clientNet: Map<string, string>, names: Map<string, string>, now: number) {
+function rememberNetworks(site: string, r: SiteRec, clientNet: Map<string, string>, names: Map<string, string>, ips: Map<string, string>, now: number) {
   const db = getDb();
   if (!r.macLoaded) {
     r.macLoaded = true;
-    const rows = db.prepare('SELECT mac, net_id, name FROM client_networks WHERE site = ? AND seen_at >= ?').all(site, now - KEEP) as { mac: string; net_id: string; name: string | null }[];
+    const rows = db.prepare('SELECT mac, net_id, name, ip FROM client_networks WHERE site = ? AND seen_at >= ?').all(site, now - KEEP) as {
+      mac: string;
+      net_id: string;
+      name: string | null;
+      ip: string | null;
+    }[];
     for (const row of rows) {
       if (!r.macNet.has(row.mac)) r.macNet.set(row.mac, row.net_id);
       if (row.name && !r.macName.has(row.mac)) r.macName.set(row.mac, row.name);
+      if (row.ip && !r.macIp.has(row.mac)) r.macIp.set(row.mac, row.ip);
     }
   }
   const upsert = db.prepare(
-    'INSERT INTO client_networks (site, mac, net_id, seen_at, name) VALUES (?, ?, ?, ?, ?) ON CONFLICT(site, mac) DO UPDATE SET net_id = excluded.net_id, seen_at = excluded.seen_at, name = COALESCE(excluded.name, client_networks.name)',
+    `INSERT INTO client_networks (site, mac, net_id, seen_at, name, ip) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(site, mac) DO UPDATE SET net_id = excluded.net_id, seen_at = excluded.seen_at,
+       name = COALESCE(excluded.name, client_networks.name), ip = COALESCE(excluded.ip, client_networks.ip)`,
   );
   db.transaction(() => {
     for (const [mac, net] of clientNet) {
       if (net === 'unassigned') continue;
       const m = mac.toLowerCase();
       const name = names.get(m) ?? null;
+      const ip = ips.get(m) ?? null;
       r.macNet.set(m, net);
       if (name) r.macName.set(m, name);
-      upsert.run(site, m, net, now, name);
+      if (ip) r.macIp.set(m, ip);
+      upsert.run(site, m, net, now, name, ip);
     }
   })();
 }
@@ -158,11 +170,13 @@ export function maybeCollectDpi(site: string, clientNet: Map<string, string>, fe
   void (async () => {
     try {
       const names = new Map<string, string>();
+      const ips = new Map<string, string>();
       for (const c of opts.data?.clients ?? []) {
         const name = c.name || c.hostname;
         if (name) names.set(c.mac.toLowerCase(), name);
+        if (c.ip) ips.set(c.mac.toLowerCase(), c.ip);
       }
-      rememberNetworks(site, r, clientNet, names, now);
+      rememberNetworks(site, r, clientNet, names, ips, now);
     } catch (err) {
       console.warn(`[dpi] Storing client networks for site "${site}" failed:`, errMsg(err));
     }
@@ -360,7 +374,14 @@ export function topServices(site: string, groups: ServiceGroupInput[], now = Dat
             unknown[0] += row.rx;
             unknown[1] += row.tx;
             if (row.mac) {
-              const d = devices.get(row.mac) ?? { name: anon.has(id) ? null : (r.macName.get(row.mac) ?? null), down: 0, up: 0 };
+              const hidden = anon.has(id);
+              const d = devices.get(row.mac) ?? {
+                name: hidden ? null : (r.macName.get(row.mac) ?? null),
+                ip: hidden ? null : (r.macIp.get(row.mac) ?? null),
+                mac: hidden ? null : row.mac,
+                down: 0,
+                up: 0,
+              };
               d.down += row.rx;
               d.up += row.tx;
               devices.set(row.mac, d);

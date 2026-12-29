@@ -281,7 +281,8 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
     counter++;
     const row: ClientRow = {
       key: anon || mask ? `c${counter}` : c.mac,
-      name: anon ? `Client ${counter}` : c.name || c.hostname || c.mac,
+      name: anon ? `Client ${counter}` : c.name || c.hostname || c.ip || (mask ? (maskMac(c.mac) ?? c.mac) : c.mac),
+      named: !anon && !!(c.name || c.hostname),
       ip: anon ? null : c.ip ?? null,
       mac: anon ? null : mask ? maskMac(c.mac) : c.mac,
       wired: !!c.is_wired,
@@ -521,7 +522,7 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
   let topServicesView: TopServicesView | undefined;
   if (groupViews.length && (scope ? settings.topServices === 'all' : settings.topServices !== 'off')) {
     try {
-      topServicesView = topServices(
+      const view = topServices(
         site,
         groupViews.map((g) => ({
           id: g.id,
@@ -530,6 +531,20 @@ export async function buildDashboard(site: string, isAdmin: boolean, scope?: Das
           anonymousNetworks: g.networkIds.filter((id) => g.anonymized || networks[id]?.anonymized),
         })),
       );
+      // The view is cached for all viewers: mask MACs of the unrecognised-traffic devices for visitors
+      topServicesView = !mask
+        ? view
+        : {
+            ...view,
+            ranges: Object.fromEntries(
+              Object.entries(view.ranges).map(([range, byGroup]) => [
+                range,
+                Object.fromEntries(
+                  Object.entries(byGroup).map(([id, gs]) => [id, { ...gs, unknownDevices: gs.unknownDevices.map((d) => ({ ...d, mac: d.mac ? maskMac(d.mac) : null })) }]),
+                ),
+              ]),
+            ) as TopServicesView['ranges'],
+          };
     } catch (err) {
       console.error('[dpi] Top services failed:', (err as Error).message);
     }

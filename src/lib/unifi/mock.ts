@@ -183,7 +183,8 @@ export function mockSiteData(site: string, now = Date.now()): SiteRawData {
     const sw = devices.find((d) => d.type === 'usw');
     clients.push({
       mac: `de:ad:be:ef:${base.toString(16).padStart(2, '0')}:${i.toString(16).padStart(2, '0')}`,
-      hostname: HOSTS[i % HOSTS.length],
+      // Some devices without a host name (shown by IP)
+      hostname: i % 7 === 3 ? undefined : HOSTS[i % HOSTS.length],
       ip: `${subnet}.${20 + i}`,
       is_wired: wired,
       is_guest: nw.purpose === 'guest',

@@ -119,6 +119,9 @@ export function TopClientsPanel({ groups, networks, ungrouped }: { groups: Group
                     {r.groupName} · {r.wired ? 'LAN' : t('top.wifi')}
                   </span>
                 </span>
+                {!r.anonymous && (r.named ? r.ip : r.ip && r.mac) && (
+                  <span className="block truncate pl-4 font-mono text-[11px] text-noc-muted">{r.named ? r.ip : r.mac}</span>
+                )}
                 <span className="mt-1 flex h-1 overflow-hidden rounded-full bg-[rgb(var(--c-track))]">
                   <span style={{ width: `${(r.down / max) * 100}%`, background: 'rgb(var(--c-down))' }} />
                   <span style={{ width: `${(r.up / max) * 100}%`, background: 'rgb(var(--c-up))' }} />

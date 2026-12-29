@@ -34,7 +34,9 @@ function ClientTable({ rows, networks, showNetwork }: { rows: ClientRow[]; netwo
                   <div className="min-w-0">
                     <div className="truncate text-noc-text">{c.name}</div>
                     {(c.ip || c.mac) && (
-                      <div className="truncate font-mono text-[11px] text-noc-muted">{[c.ip, c.mac].filter(Boolean).join(' · ')}</div>
+                      <div className="truncate font-mono text-[11px] text-noc-muted">
+                        {[c.named ? c.ip : null, c.mac].filter((v) => v && v !== c.name).join(' · ')}
+                      </div>
                     )}
                   </div>
                 </div>

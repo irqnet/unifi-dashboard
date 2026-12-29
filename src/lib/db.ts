@@ -276,6 +276,7 @@ function migrate(db: Database.Database) {
   // v4: device name per client MAC (top services: devices behind unrecognised traffic)
   const cnCols = db.prepare('PRAGMA table_info(client_networks)').all() as { name: string }[];
   if (!cnCols.some((c) => c.name === 'name')) db.exec('ALTER TABLE client_networks ADD COLUMN name TEXT');
+  if (!cnCols.some((c) => c.name === 'ip')) db.exec('ALTER TABLE client_networks ADD COLUMN ip TEXT');
 }
 
 // --- Groups --------------------------------------------------------------------
