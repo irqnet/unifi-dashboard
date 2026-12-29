@@ -15,7 +15,7 @@ const EVENT = 'ud-theme';
  * Runs as an inline script in <head> before the page is painted
  * (no flicker). Must be self-contained – no imports.
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var p=localStorage.getItem('${KEY}');var m=window.matchMedia('(prefers-color-scheme: dark)');function a(){var c=document.documentElement.classList;var d=p==='dark'||(p!=='light'&&(m.matches||c.contains('tv')));c.toggle('dark',d);c.toggle('light',!d);}a();m.addEventListener('change',function(){p=localStorage.getItem('${KEY}');a();});}catch(e){}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var p=localStorage.getItem('${KEY}');var m=window.matchMedia('(prefers-color-scheme: dark)');function a(){var c=document.documentElement.classList;var d=p==='dark'||(p!=='light'&&(m.matches||c.contains('tv')));c.toggle('dark',d);c.toggle('light',!d);}a();m.addListener(function(){p=localStorage.getItem('${KEY}');a();});}catch(e){}})();`;
 
 function readPref(): ThemePref {
   try {

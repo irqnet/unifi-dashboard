@@ -12,7 +12,7 @@ const RANGES = ['24', '168', '720'] as const;
 const DIRS = ['sum', 'down', 'up'] as const;
 const REST_CLASS = 'bg-noc-muted/40';
 /** Unrecognised traffic: hatched grey */
-const UNKNOWN_STYLE = { backgroundImage: 'repeating-linear-gradient(135deg, rgb(var(--noc-muted) / 0.55) 0 3px, rgb(var(--noc-muted) / 0.2) 3px 6px)' };
+const UNKNOWN_STYLE = { backgroundImage: 'repeating-linear-gradient(135deg, rgba(var(--noc-muted), 0.55) 0, rgba(var(--noc-muted), 0.55) 3px, rgba(var(--noc-muted), 0.2) 3px, rgba(var(--noc-muted), 0.2) 6px)' };
 
 /** Familiar colours for frequent services (compound DPI id cat<<16 + app). */
 const KNOWN: Record<number, string> = {

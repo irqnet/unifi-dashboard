@@ -1,13 +1,27 @@
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
   reactStrictMode: true,
   poweredByHeader: false,
-  // Published with syntax newer than Chromium 68, the browser of the LG TV app (webOS 5):
-  // compile these for the same targets as our own code
-  transpilePackages: ['recharts', 'immer', '@reduxjs/toolkit', 'react-redux', 'reselect', 'es-toolkit', 'lucide-react'],
   // Do not bundle native modules; load them from node_modules at runtime
   serverExternalPackages: ['better-sqlite3', 'undici'],
+  // Browsers of older LG TVs (webOS 4 = Chromium 53): see "LG TV app" in the README
+  webpack(config, { isServer, dev }) {
+    if (isServer || dev) return config;
+    config.module.rules.push({ test: /\.(js|mjs|cjs|jsx|ts|tsx)$/, enforce: 'post', use: require.resolve('./legacy-js-loader.cjs') });
+    const entry = config.entry;
+    config.entry = async () => {
+      const entries = await entry();
+      // Before anything else, including React
+      entries['main-app'].unshift(require.resolve('./src/lib/legacy-polyfills.js'));
+      return entries;
+    };
+    return config;
+  },
   async headers() {
     return [
       {
