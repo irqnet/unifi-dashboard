@@ -273,6 +273,10 @@ function migrate(db: Database.Database) {
   const wanCols = db.prepare('PRAGMA table_info(wan_settings)').all() as { name: string }[];
   if (!wanCols.some((c) => c.name === 'quota_gb')) db.exec('ALTER TABLE wan_settings ADD COLUMN quota_gb REAL');
   if (!wanCols.some((c) => c.name === 'cycle_day')) db.exec('ALTER TABLE wan_settings ADD COLUMN cycle_day INTEGER');
+  // v4: device name per client MAC (top services: devices behind unrecognised traffic)
+  const cnCols = db.prepare('PRAGMA table_info(client_networks)').all() as { name: string }[];
+  if (!cnCols.some((c) => c.name === 'name')) db.exec('ALTER TABLE client_networks ADD COLUMN name TEXT');
+  if (!cnCols.some((c) => c.name === 'ip')) db.exec('ALTER TABLE client_networks ADD COLUMN ip TEXT');
 }
 
 // --- Groups --------------------------------------------------------------------

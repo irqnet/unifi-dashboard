@@ -17,7 +17,10 @@ export interface ClientCounts {
 
 export interface ClientRow {
   key: string;
+  /** Host name; without one the IP, then the MAC */
   name: string;
+  /** true if UniFi knows a name (alias or host name) for the device */
+  named: boolean;
   ip: string | null;
   mac: string | null;
   wired: boolean;
@@ -208,11 +211,25 @@ export interface ServiceItem {
   up: number;
 }
 
+export interface UnknownDevice {
+  /** Device name; null for anonymised networks or devices without a name */
+  name: string | null;
+  /** Last known IP and MAC (null for anonymised networks; MAC masked for visitors if configured) */
+  ip: string | null;
+  mac: string | null;
+  down: number;
+  up: number;
+}
+
 export interface GroupServices {
-  /** All services of the group: [down, up] bytes */
+  /** All traffic of the group: [down, up] bytes (incl. traffic UniFi did not recognise) */
   total: [number, number];
-  /** Top 5 by total, download and upload */
+  /** Top 5 recognised services by total, download and upload */
   top: Record<ServiceDir, ServiceItem[]>;
+  /** Traffic UniFi could not assign to a service: [down, up] bytes */
+  unknown: [number, number];
+  /** Devices behind the unrecognised traffic (largest first, max. 8; empty with the stat/stadpi source) */
+  unknownDevices: UnknownDevice[];
 }
 
 export interface TopServicesView {

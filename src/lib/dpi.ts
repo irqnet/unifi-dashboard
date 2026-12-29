@@ -15,7 +15,7 @@ import { getDb } from './db';
 import apps from './unifi/dpi-apps.json';
 import { mockDpiBackfill } from './unifi/mock';
 import type { RawStaDpi, RawTrafficResponse, RawTrafficUsage, SiteRawData } from './unifi/types';
-import type { GroupServices, ServiceDir, ServiceItem, ServiceRange, TopServicesView } from './views';
+import type { GroupServices, ServiceDir, ServiceItem, ServiceRange, TopServicesView, UnknownDevice } from './views';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -55,6 +55,9 @@ interface SiteRec {
   counters: Map<string, [number, number]> | null;
   /** Last known network per client MAC (clients may go offline between readings) */
   macNet: Map<string, string>;
+  /** Last known name and IP per client MAC */
+  macName: Map<string, string>;
+  macIp: Map<string, string>;
   macLoaded: boolean;
   /** Last answer of the v2 traffic API per time range: MAC → usage */
   traffic: Record<ServiceRange, Map<string, RawTrafficUsage[]>> | null;
@@ -74,6 +77,8 @@ function rec(site: string): SiteRec {
       running: false,
       counters: null,
       macNet: new Map(),
+      macName: new Map(),
+      macIp: new Map(),
       macLoaded: false,
       traffic: null,
       lastCleanup: 0,
@@ -95,22 +100,37 @@ export interface DpiFetchers {
 const errMsg = (err: unknown) => (err as Error)?.message || 'Unknown error';
 
 /** Remembers the network of every client seen online (in memory and SQLite). */
-function rememberNetworks(site: string, r: SiteRec, clientNet: Map<string, string>, now: number) {
+function rememberNetworks(site: string, r: SiteRec, clientNet: Map<string, string>, names: Map<string, string>, ips: Map<string, string>, now: number) {
   const db = getDb();
   if (!r.macLoaded) {
     r.macLoaded = true;
-    const rows = db.prepare('SELECT mac, net_id FROM client_networks WHERE site = ? AND seen_at >= ?').all(site, now - KEEP) as { mac: string; net_id: string }[];
-    for (const row of rows) if (!r.macNet.has(row.mac)) r.macNet.set(row.mac, row.net_id);
+    const rows = db.prepare('SELECT mac, net_id, name, ip FROM client_networks WHERE site = ? AND seen_at >= ?').all(site, now - KEEP) as {
+      mac: string;
+      net_id: string;
+      name: string | null;
+      ip: string | null;
+    }[];
+    for (const row of rows) {
+      if (!r.macNet.has(row.mac)) r.macNet.set(row.mac, row.net_id);
+      if (row.name && !r.macName.has(row.mac)) r.macName.set(row.mac, row.name);
+      if (row.ip && !r.macIp.has(row.mac)) r.macIp.set(row.mac, row.ip);
+    }
   }
   const upsert = db.prepare(
-    'INSERT INTO client_networks (site, mac, net_id, seen_at) VALUES (?, ?, ?, ?) ON CONFLICT(site, mac) DO UPDATE SET net_id = excluded.net_id, seen_at = excluded.seen_at',
+    `INSERT INTO client_networks (site, mac, net_id, seen_at, name, ip) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(site, mac) DO UPDATE SET net_id = excluded.net_id, seen_at = excluded.seen_at,
+       name = COALESCE(excluded.name, client_networks.name), ip = COALESCE(excluded.ip, client_networks.ip)`,
   );
   db.transaction(() => {
     for (const [mac, net] of clientNet) {
       if (net === 'unassigned') continue;
       const m = mac.toLowerCase();
+      const name = names.get(m) ?? null;
+      const ip = ips.get(m) ?? null;
       r.macNet.set(m, net);
-      upsert.run(site, m, net, now);
+      if (name) r.macName.set(m, name);
+      if (ip) r.macIp.set(m, ip);
+      upsert.run(site, m, net, now, name, ip);
     }
   })();
 }
@@ -149,7 +169,14 @@ export function maybeCollectDpi(site: string, clientNet: Map<string, string>, fe
   r.lastRun = now;
   void (async () => {
     try {
-      rememberNetworks(site, r, clientNet, now);
+      const names = new Map<string, string>();
+      const ips = new Map<string, string>();
+      for (const c of opts.data?.clients ?? []) {
+        const name = c.name || c.hostname;
+        if (name) names.set(c.mac.toLowerCase(), name);
+        if (c.ip) ips.set(c.mac.toLowerCase(), c.ip);
+      }
+      rememberNetworks(site, r, clientNet, names, ips, now);
     } catch (err) {
       console.warn(`[dpi] Storing client networks for site "${site}" failed:`, errMsg(err));
     }
@@ -274,7 +301,14 @@ export interface ServiceGroupInput {
   networkIds: string[];
   /** Show categories instead of applications */
   categoriesOnly: boolean;
+  /** Networks whose device names must not be shown */
+  anonymousNetworks: string[];
 }
+
+const UNKNOWN_CAT = 255;
+/** Traffic UniFi could not assign to a service ("Unknown", category 255) */
+export const isUnknown = (cat: number, app: number) => cat === UNKNOWN_CAT || cat < 0 || app < 0;
+const MAX_DEVICES = 8;
 
 /**
  * Top services per group for 24 h, 7 days and 30 days. Cached briefly, the data only grows every
@@ -282,6 +316,8 @@ export interface ServiceGroupInput {
  */
 interface UsageRow {
   net_id: string;
+  /** Only with the v2 traffic source */
+  mac?: string;
   cat: number;
   app: number;
   rx: number;
@@ -297,8 +333,8 @@ function trafficRows(r: SiteRec, range: ServiceRange): UsageRow[] {
     for (const u of list) {
       // Some controllers send the compound id (cat << 16 | app)
       const app = u.application >= 65536 ? u.application & 0xffff : u.application;
-      const k = `${net}|${u.category}|${app}`;
-      const row = acc.get(k) ?? { net_id: net, cat: u.category, app, rx: 0, tx: 0 };
+      const k = `${mac}|${u.category}|${app}`;
+      const row = acc.get(k) ?? { net_id: net, mac, cat: u.category, app, rx: 0, tx: 0 };
       // Assumption: bytes_received = received by the client (download)
       row.rx += num(u.bytes_received);
       row.tx += num(u.bytes_transmitted);
@@ -329,8 +365,29 @@ export function topServices(site: string, groups: ServiceGroupInput[], now = Dat
     const out: Record<string, GroupServices> = {};
     for (const grp of groups) {
       const items = new Map<string, ServiceItem>();
+      const unknown: [number, number] = [0, 0];
+      const devices = new Map<string, UnknownDevice>();
+      const anon = new Set(grp.anonymousNetworks);
       for (const id of grp.networkIds) {
         for (const row of byNet.get(id) ?? []) {
+          if (isUnknown(row.cat, row.app)) {
+            unknown[0] += row.rx;
+            unknown[1] += row.tx;
+            if (row.mac) {
+              const hidden = anon.has(id);
+              const d = devices.get(row.mac) ?? {
+                name: hidden ? null : (r.macName.get(row.mac) ?? null),
+                ip: hidden ? null : (r.macIp.get(row.mac) ?? null),
+                mac: hidden ? null : row.mac,
+                down: 0,
+                up: 0,
+              };
+              d.down += row.rx;
+              d.up += row.tx;
+              devices.set(row.mac, d);
+            }
+            continue;
+          }
           const k = grp.categoriesOnly ? `c:${row.cat}` : `a:${row.cat}:${row.app}`;
           let it = items.get(k);
           if (!it) {
@@ -342,7 +399,7 @@ export function topServices(site: string, groups: ServiceGroupInput[], now = Dat
         }
       }
       const all = [...items.values()];
-      const total: [number, number] = [all.reduce((s, i) => s + i.down, 0), all.reduce((s, i) => s + i.up, 0)];
+      const total: [number, number] = [all.reduce((s, i) => s + i.down, 0) + unknown[0], all.reduce((s, i) => s + i.up, 0) + unknown[1]];
       if (!total[0] && !total[1]) continue;
       const top = {} as GroupServices['top'];
       for (const dir of DIRS) {
@@ -352,7 +409,11 @@ export function topServices(site: string, groups: ServiceGroupInput[], now = Dat
           .sort((a, b) => v(b) - v(a))
           .slice(0, TOP_N);
       }
-      out[grp.id] = { total, top };
+      const unknownDevices = [...devices.values()]
+        .filter((d) => d.down + d.up > 0)
+        .sort((a, b) => b.down + b.up - (a.down + a.up))
+        .slice(0, MAX_DEVICES);
+      out[grp.id] = { total, top, unknown, unknownDevices };
     }
     ranges[range] = out;
   }

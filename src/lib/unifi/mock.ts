@@ -183,7 +183,8 @@ export function mockSiteData(site: string, now = Date.now()): SiteRawData {
     const sw = devices.find((d) => d.type === 'usw');
     clients.push({
       mac: `de:ad:be:ef:${base.toString(16).padStart(2, '0')}:${i.toString(16).padStart(2, '0')}`,
-      hostname: HOSTS[i % HOSTS.length],
+      // Some devices without a host name (shown by IP)
+      hostname: i % 7 === 3 ? undefined : HOSTS[i % HOSTS.length],
       ip: `${subnet}.${20 + i}`,
       is_wired: wired,
       is_guest: nw.purpose === 'guest',
@@ -258,9 +259,9 @@ export function mockSiteData(site: string, now = Date.now()): SiteRawData {
 type DpiProfile = [number, number, number, number][];
 const DPI_PROFILES: DpiProfile[] = [
   // streaming household
-  [[4, 132, 0.34, 0.03], [4, 112, 0.22, 0.04], [8, 111, 0.16, 0.03], [4, 273, 0.1, 0.03], [3, 150, 0.06, 0.5], [4, 130, 0.03, 0.05], [0, 41, 0.02, 0.4], [13, 15, 0.07, 0.15]],
+  [[4, 132, 0.34, 0.03], [4, 112, 0.22, 0.04], [8, 111, 0.16, 0.03], [4, 273, 0.1, 0.03], [3, 150, 0.06, 0.5], [4, 130, 0.03, 0.05], [0, 41, 0.02, 0.4], [13, 15, 0.07, 0.15], [255, 65535, 0.14, 0.12]],
   // social & gaming
-  [[4, 112, 0.3, 0.04], [4, 248, 0.2, 0.08], [24, 158, 0.14, 0.12], [8, 142, 0.12, 0.05], [4, 130, 0.05, 0.05], [0, 41, 0.03, 0.4], [13, 15, 0.16, 0.15]],
+  [[4, 112, 0.3, 0.04], [4, 248, 0.2, 0.08], [24, 158, 0.14, 0.12], [8, 142, 0.12, 0.05], [4, 130, 0.05, 0.05], [0, 41, 0.03, 0.4], [13, 15, 0.16, 0.15], [255, 65535, 0.3, 0.2]],
   // home office
   [[6, 37, 0.24, 0.42], [14, 9, 0.18, 0.02], [17, 62, 0.12, 0.45], [4, 112, 0.12, 0.04], [3, 84, 0.08, 0.6], [5, 95, 0.04, 0.3], [13, 15, 0.22, 0.15]],
   // TV evening

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ChevronDown, EyeOff, Sparkles } from 'lucide-react';
+import { ChevronDown, EyeOff, HelpCircle, Sparkles } from 'lucide-react';
 import { useI18n } from '@/components/i18n/I18nProvider';
 import { formatBytes } from '@/lib/format';
 import type { MessageKey } from '@/lib/i18n/translate';
@@ -11,6 +11,8 @@ import { readLocal, Segmented, writeLocal } from './Segmented';
 const RANGES = ['24', '168', '720'] as const;
 const DIRS = ['sum', 'down', 'up'] as const;
 const REST_CLASS = 'bg-noc-muted/40';
+/** Unrecognised traffic: hatched grey */
+const UNKNOWN_STYLE = { backgroundImage: 'repeating-linear-gradient(135deg, rgb(var(--noc-muted) / 0.55) 0 3px, rgb(var(--noc-muted) / 0.2) 3px 6px)' };
 
 /** Familiar colours for frequent services (compound DPI id cat<<16 + app). */
 const KNOWN: Record<number, string> = {
@@ -59,7 +61,11 @@ export function serviceColor(item: ServiceItem): string {
 }
 
 const value = (i: ServiceItem, dir: ServiceDir) => (dir === 'down' ? i.down : dir === 'up' ? i.up : i.down + i.up);
-const totalOf = (g: GroupServices, dir: ServiceDir) => (dir === 'down' ? g.total[0] : dir === 'up' ? g.total[1] : g.total[0] + g.total[1]);
+const pairOf = (p: [number, number] | undefined, dir: ServiceDir) => (!p ? 0 : dir === 'down' ? p[0] : dir === 'up' ? p[1] : p[0] + p[1]);
+const totalOf = (g: GroupServices, dir: ServiceDir) => pairOf(g.total, dir);
+const unknownOf = (g: GroupServices, dir: ServiceDir) => pairOf(g.unknown, dir);
+/** Recognised services outside the top 5 */
+const restOf = (g: GroupServices, dir: ServiceDir) => Math.max(0, totalOf(g, dir) - unknownOf(g, dir) - g.top[dir].reduce((s, i) => s + value(i, dir), 0));
 
 function useLabels() {
   const { t } = useI18n();
@@ -76,7 +82,8 @@ function useLabels() {
 function StackBar({ data, dir, thin }: { data: GroupServices; dir: ServiceDir; thin?: boolean }) {
   const total = totalOf(data, dir);
   const top = data.top[dir];
-  const rest = Math.max(0, total - top.reduce((s, i) => s + value(i, dir), 0));
+  const rest = restOf(data, dir);
+  const unknown = unknownOf(data, dir);
   if (!total) return <div className={`${thin ? 'h-1.5' : 'h-2'} w-full rounded-full bg-noc-line`} />;
   return (
     <div className={`flex ${thin ? 'h-1.5' : 'h-2'} w-full gap-px overflow-hidden rounded-full bg-noc-line`}>
@@ -84,6 +91,7 @@ function StackBar({ data, dir, thin }: { data: GroupServices; dir: ServiceDir; t
         <div key={i.id} style={{ width: `${(value(i, dir) / total) * 100}%`, background: serviceColor(i) }} />
       ))}
       {rest > 0 && <div style={{ width: `${(rest / total) * 100}%` }} className={REST_CLASS} />}
+      {unknown > 0 && <div style={{ width: `${(unknown / total) * 100}%`, ...UNKNOWN_STYLE }} />}
     </div>
   );
 }
@@ -96,7 +104,8 @@ export function ServiceList({ data, dir }: { data: GroupServices | undefined; di
   if (!data || !total) return <p className="text-sm text-noc-muted">{t('services.noData')}</p>;
   const top = data.top[dir];
   const max = Math.max(1, ...top.map((i) => value(i, dir)));
-  const rest = Math.max(0, total - top.reduce((s, i) => s + value(i, dir), 0));
+  const rest = restOf(data, dir);
+  const unknown = unknownOf(data, dir);
   const pct = (v: number) => `${Math.round((v / total) * 100)} %`;
   return (
     <ol className="space-y-2">
@@ -136,7 +145,69 @@ export function ServiceList({ data, dir }: { data: GroupServices | undefined; di
           </span>
         </li>
       )}
+      {unknown > 0 && <UnknownRow data={data} dir={dir} total={total} />}
     </ol>
+  );
+}
+
+/** "Not recognised" at the end of the list, expandable to the devices behind it. */
+function UnknownRow({ data, dir, total }: { data: GroupServices; dir: ServiceDir; total: number }) {
+  const { t, tag } = useI18n();
+  const [open, setOpen] = useState(false);
+  const unknown = unknownOf(data, dir);
+  const devices = (data.unknownDevices ?? [])
+    .map((d, i) => ({ ...d, n: i + 1, v: dir === 'down' ? d.down : dir === 'up' ? d.up : d.down + d.up }))
+    .filter((d) => d.v > 0)
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 5);
+  const pct = (v: number) => `${Math.round((v / total) * 100)} %`;
+  return (
+    <li className="text-xs text-noc-muted">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        title={t('services.unknownHint')}
+        className="flex w-full items-center justify-between gap-2 rounded pl-[2.6rem] text-left hover:text-noc-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={UNKNOWN_STYLE} />
+          {t('services.unknown')}
+          <ChevronDown className={`h-3.5 w-3.5 transition ${open ? 'rotate-180' : ''}`} />
+        </span>
+        <span className="font-mono tabular-nums">
+          {formatBytes(unknown, tag)}
+          <span className="ml-2 inline-block w-10 text-right">{pct(unknown)}</span>
+        </span>
+      </button>
+      {open && (
+        <div className="ml-[2.6rem] mt-2 rounded-lg border border-noc-line/70 bg-noc-bg/40 px-3 py-2">
+          <p className="mb-2 flex items-start gap-1.5 text-[11px] leading-snug">
+            <HelpCircle className="mt-px h-3 w-3 shrink-0" /> {t('services.unknownHint')}
+          </p>
+          {devices.length ? (
+            <ul className="space-y-1.5" aria-label={t('services.unknownDevices')}>
+              {devices.map((d) => (
+                <li key={d.n}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 truncate">
+                      <span className="text-noc-text">{d.name ?? d.ip ?? d.mac ?? t('services.device', { n: d.n })}</span>
+                      {(d.name ? d.ip : d.ip && d.mac) && <span className="ml-2 font-mono text-[11px]">{d.name ? d.ip : d.mac}</span>}
+                    </span>
+                    <span className="shrink-0 font-mono tabular-nums">{formatBytes(d.v, tag)}</span>
+                  </div>
+                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-noc-line">
+                    <div className="h-full rounded-full" style={{ width: `${(d.v / devices[0].v) * 100}%`, ...UNKNOWN_STYLE }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[11px]">{t('services.noDevices')}</p>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 
