@@ -5,6 +5,7 @@
 import ResizeObserverPolyfill from 'resize-observer-polyfill';
 
 const w = window;
+const oldFormatters = !('allSettled' in Promise);
 const define = (target, name, value) => {
   if (!(name in target)) Object.defineProperty(target, name, { configurable: true, writable: true, value });
 };
@@ -139,4 +140,23 @@ if (!mql.addEventListener) {
   define(proto, 'removeEventListener', function removeEventListener(_type, f) {
     this.removeListener(f);
   });
+}
+
+// Before Chromium 76, every toLocaleString() call built a new formatter, which takes milliseconds on a TV
+if (oldFormatters) {
+  const cache = {};
+  const cached = (Type, tag, options) => {
+    const key = `${Type.name}|${tag}|${JSON.stringify(options)}`;
+    return cache[key] || (cache[key] = new Type(tag, options));
+  };
+  const wrap = (proto, name, Type, needsOptions) => {
+    const original = proto[name];
+    proto[name] = function toLocale(tag, options) {
+      // Without options, each date method has its own default fields
+      if (needsOptions && !options) return original.call(this, tag);
+      return cached(Type, tag, options).format(this);
+    };
+  };
+  wrap(Number.prototype, 'toLocaleString', Intl.NumberFormat, false);
+  ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'].forEach((name) => wrap(Date.prototype, name, Intl.DateTimeFormat, true));
 }

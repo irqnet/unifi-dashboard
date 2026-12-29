@@ -244,6 +244,19 @@ html.no-grid header {
 html.no-grid header ~ main {
   padding-top: 4.5rem;
 }
+/* Slow graphics: nothing that is redrawn permanently or on every scroll step */
+html.tv body {
+  background-image: none;
+}
+html.tv *,
+html.tv *::before,
+html.tv *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html.tv .tile-shadow {
+  box-shadow: none;
+}
 /* No backdrop-filter either: content would shine through the header */
 html.no-flexgap header {
   background-color: rgb(var(--noc-bg));

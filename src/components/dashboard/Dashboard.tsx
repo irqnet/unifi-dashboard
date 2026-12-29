@@ -72,7 +72,8 @@ export function Dashboard({
 
   useEffect(() => {
     setSite(readPref('ud.site', ''));
-    setRefreshMs(readPref('ud.refresh', defaultRefreshMs));
+    // LG TVs need seconds to draw a refresh
+    setRefreshMs(readPref('ud.refresh', isTvMode() ? Math.max(15000, defaultRefreshMs) : defaultRefreshMs));
   }, [defaultRefreshMs]);
 
   const load = useCallback(async () => {
