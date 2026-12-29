@@ -70,10 +70,14 @@ export function Dashboard({
   const scope = view === 'status' ? `status:${endpoint?.split('/').pop() ?? ''}` : view;
   const tl = useTileLayout(scope);
 
+  // A paired TV has its own page
+  useEffect(() => {
+    if (isTvMode()) window.location.replace('/tv');
+  }, []);
+
   useEffect(() => {
     setSite(readPref('ud.site', ''));
-    // LG TVs need seconds to draw a refresh
-    setRefreshMs(readPref('ud.refresh', isTvMode() ? Math.max(15000, defaultRefreshMs) : defaultRefreshMs));
+    setRefreshMs(readPref('ud.refresh', defaultRefreshMs));
   }, [defaultRefreshMs]);
 
   const load = useCallback(async () => {
@@ -90,7 +94,7 @@ export function Dashboard({
         return;
       }
       if (res.status === 401) {
-        window.location.assign(isTvMode() ? '/tv' : '/gate');
+        window.location.assign('/gate');
         return;
       }
       if (res.status === 404 && site && !endpoint) {

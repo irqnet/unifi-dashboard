@@ -1,6 +1,5 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { isTvMode } from './tv-mode';
 
@@ -52,40 +51,17 @@ function leaveApp() {
   else window.close();
 }
 
-/** Remote control: up/down scroll, left/right switch between networks and hardware, Back closes or leaves. */
+/** Remote control: the TV view fits on one screen, so only Back does something. */
 function useRemoteControl() {
-  const router = useRouter();
-  const pathname = usePathname();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isTvMode()) return;
-      const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
-      if (e.keyCode === KEY_BACK) {
-        e.preventDefault();
-        // The detail view closes on Escape
-        if (dialog) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-        else if (pathname === '/hardware') router.replace('/');
-        else leaveApp();
-        return;
-      }
-      if (e.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const scroller = dialog?.querySelector<HTMLElement>('.overflow-y-auto') ?? document.scrollingElement;
-        if (!scroller) return;
-        const top = (e.key === 'ArrowDown' ? 0.6 : -0.6) * window.innerHeight;
-        // Chromium 53 has neither smooth scrolling nor Element.scrollBy
-        if ('scrollBehavior' in document.documentElement.style) scroller.scrollBy({ top, behavior: 'smooth' });
-        else scroller.scrollTop += top;
-      } else if (!dialog && e.key === 'ArrowRight' && pathname === '/') {
-        router.replace('/hardware');
-      } else if (!dialog && e.key === 'ArrowLeft' && pathname === '/hardware') {
-        router.replace('/');
-      }
+      if (!isTvMode() || e.keyCode !== KEY_BACK) return;
+      e.preventDefault();
+      leaveApp();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [router, pathname]);
+  }, []);
 }
 
 export function TvSupport() {

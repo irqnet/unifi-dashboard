@@ -1,8 +1,9 @@
 import { TvPairing } from '@/components/tv/TvPairing';
+import { defaultRefreshMs } from '@/lib/refresh';
 
 export const dynamic = 'force-dynamic';
 
-/** Entry point of the webOS app: signs the TV in or shows a pairing code. */
+/** Entry point of the webOS app: shows a pairing code or, once connected, the TV view. */
 export default function TvPage() {
-  return <TvPairing />;
+  return <TvPairing refreshMs={Math.max(10_000, defaultRefreshMs())} />;
 }

@@ -195,10 +195,6 @@ html.tv body,
 html.tv .min-h-screen {
   min-height: 66.67vh;
 }
-/* Controls that need a mouse and keyboard or admin rights */
-html.tv .tv-hide {
-  display: none !important;
-}
 /* Chromium 68 drops the Tailwind reset for buttons (:where) and aligns the children of flex buttons to the start */
 @layer base {
   button {
@@ -244,7 +240,7 @@ html.no-grid header {
 html.no-grid header ~ main {
   padding-top: 4.5rem;
 }
-/* Slow graphics: nothing that is redrawn permanently or on every scroll step */
+/* Slow graphics: nothing that is redrawn permanently */
 html.tv body {
   background-image: none;
 }
@@ -253,9 +249,6 @@ html.tv *::before,
 html.tv *::after {
   animation: none !important;
   transition: none !important;
-}
-html.tv .tile-shadow {
-  box-shadow: none;
 }
 /* No backdrop-filter either: content would shine through the header */
 html.no-flexgap header {
