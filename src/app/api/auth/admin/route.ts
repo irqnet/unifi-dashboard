@@ -11,6 +11,8 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) return apiError('api.unauthenticated', 401);
+  // TV access is read-only and must not turn into a session that outlives its removal
+  if (session.tv) return apiError('api.adminRequired', 403);
 
   const rlKey = `admin:${(await getClientIp()) || 'unknown'}`;
   if (rateLimited(rlKey)) {
@@ -41,6 +43,7 @@ export async function POST(req: Request) {
 export async function DELETE() {
   const session = await getSession();
   if (!session) return apiError('api.unauthenticated', 401);
+  if (session.tv) return apiError('api.adminRequired', 403);
   const user = session.uid !== undefined ? getUser(session.uid) : null;
   const res = NextResponse.json({ ok: true });
   res.cookies.set(

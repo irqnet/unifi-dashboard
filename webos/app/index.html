@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UniFi Dashboard</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0d12; color: #d7dee9; font-family: sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; text-align: center; }
+  h1 { font-size: 44px; font-weight: 600; margin: 0 0 20px; }
+  p { font-size: 28px; color: #7d8ba1; margin: 0; }
+</style>
+</head>
+<body>
+<div>
+  <h1>UniFi Dashboard</h1>
+  <p id="status"></p>
+</div>
+<script>
+  // Replaced by build.sh
+  var DASHBOARD_URL = '__DASHBOARD_URL__';
+  var de = /^de/i.test(navigator.language);
+  var text = de
+    ? { connecting: 'Verbinde …', retry: 'Dashboard nicht erreichbar. Neuer Versuch …' }
+    : { connecting: 'Connecting …', retry: 'Dashboard not reachable. Trying again …' };
+  var status = document.getElementById('status');
+  status.textContent = text.connecting;
+
+  // The TV's network may not be up yet right after switching on: only leave this page once the server answers
+  function connect() {
+    var done = false;
+    function next(ok) {
+      if (done) return;
+      done = true;
+      if (ok) {
+        location.replace(DASHBOARD_URL + '/tv');
+      } else {
+        status.textContent = text.retry;
+        setTimeout(connect, 5000);
+      }
+    }
+    setTimeout(function () { next(false); }, 10000);
+    fetch(DASHBOARD_URL + '/api/health', { mode: 'no-cors', cache: 'no-store' }).then(function () { next(true); }, function () { next(false); });
+  }
+  connect();
+
+  // Back button while still connecting
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode !== 461) return;
+    var sys = window.webOSSystem || window.PalmSystem;
+    if (sys && sys.platformBack) sys.platformBack();
+    else window.close();
+  });
+</script>
+</body>
+</html>

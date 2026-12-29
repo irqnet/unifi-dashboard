@@ -184,3 +184,45 @@ html:has(.voucher-print) body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* --- LG TV app (classes set by tv-mode.ts) --------------------------------- */
+/* 1920 px wide but read from the sofa: enlarge everything (vh does not follow zoom).
+   On <html>, because Chromium 68 does not scale rem lengths below a zoomed <body>. */
+html.tv {
+  zoom: 1.5;
+}
+html.tv body,
+html.tv .min-h-screen {
+  min-height: 66.67vh;
+}
+/* Controls that need a mouse and keyboard or admin rights */
+html.tv .tv-hide {
+  display: none !important;
+}
+/* Chromium 68 drops the Tailwind reset for buttons (:where) and aligns the children of flex buttons to the start */
+@layer base {
+  button {
+    background-color: transparent;
+    background-image: none;
+  }
+}
+html.no-flexgap button.flex-col:not(.items-center) {
+  align-items: stretch;
+}
+/* Buttons cannot be grid containers there: value columns to the right of a flexible first one */
+html.no-flexgap button.grid {
+  display: flex;
+}
+html.no-flexgap button.grid > * + * {
+  margin-left: 1.5rem;
+}
+html.no-flexgap button.grid > :first-child {
+  flex: 1 1 0%;
+}
+/* No backdrop-filter either: content would shine through the header */
+html.no-flexgap header {
+  background-color: rgb(var(--noc-bg));
+}
+html.tv ::-webkit-scrollbar {
+  display: none;
+}

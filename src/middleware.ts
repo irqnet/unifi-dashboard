@@ -4,6 +4,7 @@
  *  - "/admin", "/vouchers" and "/api/admin/*" → role admin only (otherwise admin login or 401/403)
  *  - user accounts (role user) only see their status pages; "/" shows their overview (/start)
  *  - public: /gate, /api/auth/verify, /api/health, /api/locale, static assets
+ *  - TV pairing: /tv and /api/auth/tv (public, a TV only gets access after an admin confirms its code)
  *  - status pages /s/<slug> and /api/status/<slug> check access themselves (public pages,
  *    user assignment) – that needs DB access, which is not possible in the middleware
  */
@@ -13,7 +14,7 @@ import { translate, type MessageKey } from '@/lib/i18n/translate';
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/session';
 
 // /api/layout checks access itself (layouts also for status page users)
-const PUBLIC_PATHS = ['/gate', '/api/auth/verify', '/api/health', '/api/locale', '/s', '/api/status', '/api/layout'];
+const PUBLIC_PATHS = ['/gate', '/tv', '/api/auth/verify', '/api/auth/tv', '/api/health', '/api/locale', '/s', '/api/status', '/api/layout'];
 
 /**
  * Instead of HTTP redirects the request is rewritten internally to the login page. Reason:

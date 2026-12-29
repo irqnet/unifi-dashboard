@@ -3,6 +3,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/components/i18n/I18nProvider';
+import { isTvMode } from '@/components/tv/tv-mode';
 import { resolveOrder, type TileLayout } from '@/lib/layout';
 import { CONTROLLER_ERROR, type DashboardPayload } from '@/lib/views';
 import { DashboardHeader } from './DashboardHeader';
@@ -88,7 +89,7 @@ export function Dashboard({
         return;
       }
       if (res.status === 401) {
-        window.location.assign('/gate');
+        window.location.assign(isTvMode() ? '/tv' : '/gate');
         return;
       }
       if (res.status === 404 && site && !endpoint) {

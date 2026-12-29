@@ -19,6 +19,8 @@ export interface SessionPayload {
   uid?: number;
   /** User's session version (changes on password change/disable) */
   sv?: number;
+  /** Paired TV (always role "viewer"): ID and random key of its row in tv_devices */
+  tv?: { id: number; key: string };
   iat?: number;
   exp?: number;
 }
@@ -31,6 +33,19 @@ export async function createSessionToken(role: Role, user?: { id: number; sessio
     .setIssuer('unifi-dashboard')
     .setAudience('unifi-dashboard')
     .setExpirationTime(`${ttl}h`)
+    .sign(getSessionSecret());
+}
+
+/** A TV stays signed in until an admin removes it; the DB row is checked on every request. */
+export const TV_SESSION_DAYS = 365;
+
+export async function createTvSessionToken(tv: { id: number; key: string }): Promise<string> {
+  return new SignJWT({ role: 'viewer', tv })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuedAt()
+    .setIssuer('unifi-dashboard')
+    .setAudience('unifi-dashboard')
+    .setExpirationTime(`${TV_SESSION_DAYS}d`)
     .sign(getSessionSecret());
 }
 
@@ -47,18 +62,24 @@ export async function verifySessionToken(token: string | undefined | null): Prom
     const uid = typeof payload.uid === 'number' ? payload.uid : undefined;
     const sv = typeof payload.sv === 'number' ? payload.sv : undefined;
     if (role === 'user' && uid === undefined) return null;
-    return { role, uid, sv, iat: payload.iat, exp: payload.exp };
+    let tv: SessionPayload['tv'];
+    if (payload.tv !== undefined) {
+      const raw = payload.tv as { id?: unknown; key?: unknown } | null;
+      if (role !== 'viewer' || typeof raw?.id !== 'number' || typeof raw.key !== 'string') return null;
+      tv = { id: raw.id, key: raw.key };
+    }
+    return { role, uid, sv, tv, iat: payload.iat, exp: payload.exp };
   } catch {
     return null;
   }
 }
 
-export function sessionCookieOptions() {
+export function sessionCookieOptions(maxAge = getSessionTtlHours() * 3600) {
   return {
     httpOnly: true,
     secure: cookieSecure(),
     sameSite: 'strict' as const,
     path: '/',
-    maxAge: getSessionTtlHours() * 3600,
+    maxAge,
   };
 }

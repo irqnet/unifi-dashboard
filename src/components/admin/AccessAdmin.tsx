@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useI18n, useT } from '@/components/i18n/I18nProvider';
 import type { TFunction } from '@/lib/i18n/translate';
 import type { SiteInfo } from '@/lib/views';
+import { TvSection } from './TvSection';
 import {
   Banner,
   CheckRow,
@@ -623,6 +624,8 @@ export function UsersSection({
           );
         })}
       </Group>
+
+      <TvSection api={api} reloadSignal={reloadSignal} onError={onError} />
 
       {editing === 'new' && (
         <UserEditor isNew isSelf={false} initial={EMPTY_USER} pages={pages} sites={sites} onSave={(d) => save('new', d)} onCancel={() => setEditing(null)} />
