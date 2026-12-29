@@ -21,6 +21,7 @@ import clsx from 'clsx';
 import { EyeOff, GripVertical, Scaling } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useT } from '@/components/i18n/I18nProvider';
+import { isTvMode } from '@/components/tv/tv-mode';
 import { TILE_MAX_ROWS, TILE_WIDTHS, WIDTH_LABEL, nearestWidth, type TileLayout, type TileSize, type TileWidth } from '@/lib/layout';
 
 export interface TileDef {
@@ -46,6 +47,25 @@ const collision: CollisionDetection = (args) => {
 
 const spanSm = (w: TileWidth) => Math.ceil(w / 2);
 const spanXs = (w: TileWidth) => (w >= 8 ? 2 : 1);
+
+/** On LG TVs, tiles outside the visible area keep their last content until they are scrolled into view. */
+function TileContent({ tile, editing }: { tile: TileDef; editing: boolean }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    if (!isTvMode() || !ref.current || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver((entries) => setVisible(entries[entries.length - 1].isIntersecting), { rootMargin: '200px 0px' });
+    seen.observe(ref.current);
+    return () => seen.disconnect();
+  }, []);
+  const content = useRef<ReactNode>(null);
+  if (visible || editing) content.current = tile.render();
+  return (
+    <div ref={ref} className={clsx('h-full [&>*]:h-full', editing && 'pointer-events-none')}>
+      {content.current}
+    </div>
+  );
+}
 
 function cellStyle(size: TileSize, fullBelowLg?: boolean): CSSProperties {
   return {
@@ -285,7 +305,7 @@ function SortableTile({
       {...(editing ? attributes : {})}
       {...(editing ? listeners : {})}
     >
-      <div className={clsx('h-full [&>*]:h-full', editing && 'pointer-events-none')}>{tile.render()}</div>
+      <TileContent tile={tile} editing={editing} />
 
       {editing && (
         <>
