@@ -122,10 +122,8 @@ Under **Users** you create accounts and share one or more status pages with them
 2. **Install it** on a rooted TV or one in developer mode, e.g. with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) or `ares-install`.
 3. **Connect the TV:** the app shows a 6-character code (valid for 10 minutes). Enter it under *Admin → Users → TVs → Connect TV*.
 
-- **Access:** a connected TV sees the full overview without signing in, regardless of the shared access switch, but has no admin rights and cannot be upgraded with the admin password. Only a hash of its key is stored on the server. Removing the TV in the admin area ends its access immediately.
-- **Remote control:** up/down scrolls, left/right switches between *Networks* and *Hardware*, Back closes the detail view or leaves the app; the pointer works as a mouse.
-- **Display:** enlarged for viewing from a distance, dark unless changed in the header.
-- **Speed:** TVs refresh every 15 seconds unless changed in the header, draw simpler charts without tooltips, update only the visible tiles, and show no animations.
+- **Access:** a connected TV sees the overview without signing in, regardless of the shared access switch, but has no admin rights and cannot be upgraded with the admin password. Only a hash of its key is stored on the server. Removing the TV in the admin area ends its access immediately.
+- **View:** a page of its own (`/tv`) that fits on one screen without scrolling: total throughput, the last 24 hours, one tile per VLAN group (up to 8 in a row), key figures, and red notes for offline connections, switches and access points. It refreshes every 10 seconds, or less often if `POLLING_INTERVAL_MS` is much longer. Back leaves the app.
 - **Old TV browsers:** webOS 4 uses Chromium 53, webOS 5 Chromium 68. `legacy-js-loader.cjs` lowers the syntax of all browser code including dependencies, `src/lib/legacy-polyfills.js` adds missing functions, and `postcss-legacy-tv.cjs` generates CSS fallbacks for colours, grid, container queries, flex gaps and `inset`. These run in production builds only, so test old browsers with `npm run build`.
 
 ## Guest Wi-Fi vouchers (Admin → Vouchers)

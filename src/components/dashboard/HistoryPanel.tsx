@@ -5,7 +5,9 @@ import { ArrowDown, ArrowUp, History } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useI18n } from '@/components/i18n/I18nProvider';
 import { formatBps, formatBpsShort } from '@/lib/format';
+import { historySeries, type HistoryPoint, type Series } from '@/lib/historySeries';
 import type { GroupView } from '@/lib/views';
+import { OTHER_ID } from '@/lib/wanTotals';
 import { readLocal, Segmented, writeLocal } from './Segmented';
 
 type Dir = 'down' | 'up';
@@ -15,21 +17,7 @@ const DIRS = ['down', 'up'] as const;
 
 const GRID = 'rgb(var(--c-grid))';
 const AXIS = 'rgb(var(--c-axis))';
-const OTHER_ID = '__other';
-const OTHER_COLOR = 'rgb(var(--noc-muted))';
 const REFRESH_MS = 60_000;
-
-interface ApiPoint {
-  t: number;
-  wan: [number, number];
-  groups: Record<string, [number, number]>;
-}
-
-interface Series {
-  id: string;
-  name: string;
-  color: string;
-}
 
 /**
  * Stacked traffic history per VLAN group. Like the "WAN usage by network" tile, group values are
@@ -40,7 +28,7 @@ export function HistoryPanel({ site, groups }: { site: string; groups: GroupView
   const { t, tag } = useI18n();
   const [dir, setDir] = useState<Dir>('down');
   const [range, setRange] = useState<Range>('24');
-  const [points, setPoints] = useState<ApiPoint[] | null>(null);
+  const [points, setPoints] = useState<HistoryPoint[] | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -54,7 +42,7 @@ export function HistoryPanel({ site, groups }: { site: string; groups: GroupView
       try {
         const res = await fetch(`/api/unifi/history?range=${range}${site ? `&site=${encodeURIComponent(site)}` : ''}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as { points: ApiPoint[] };
+        const body = (await res.json()) as { points: HistoryPoint[] };
         if (alive) {
           setPoints(body.points);
           setError(false);
@@ -75,26 +63,10 @@ export function HistoryPanel({ site, groups }: { site: string; groups: GroupView
 
   // The dashboard refresh passes new group objects every few seconds; the chart only needs these fields
   const groupKey = JSON.stringify(groups.map(({ id, name, color }) => ({ id, name, color })));
-  const { rows, series } = useMemo(() => {
-    const groups = JSON.parse(groupKey) as Series[];
-    const k = dir === 'down' ? 0 : 1;
-    let anyOther = false;
-    const rows = (points ?? []).map((p) => {
-      const vals = groups.map((g) => p.groups[g.id]?.[k] ?? 0);
-      const sum = vals.reduce((s, v) => s + v, 0);
-      const wan = p.wan[k];
-      const f = wan > 0 && sum > wan ? wan / sum : 1;
-      const row: Record<string, number> = { t: p.t };
-      groups.forEach((g, i) => (row[g.id] = vals[i] * f));
-      const other = wan > 0 ? Math.max(0, wan - sum * f) : 0;
-      row[OTHER_ID] = other;
-      if (other > 0) anyOther = true;
-      return row;
-    });
-    const series: Series[] = groups.map((g) => ({ id: g.id, name: g.name, color: g.color }));
-    if (anyOther) series.push({ id: OTHER_ID, name: t('wanSplit.other'), color: OTHER_COLOR });
-    return { rows, series };
-  }, [points, groupKey, dir, t]);
+  const { rows, series } = useMemo(
+    () => historySeries(points ?? [], JSON.parse(groupKey) as Series[], dir, t('wanSplit.other')),
+    [points, groupKey, dir, t],
+  );
 
   const stats = series.map((s) => {
     const vals = rows.map((r) => r[s.id] ?? 0);

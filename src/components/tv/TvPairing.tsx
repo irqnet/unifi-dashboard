@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useT } from '@/components/i18n/I18nProvider';
 import { AuthShell } from '@/components/ui/AuthShell';
+import { TvDashboard } from './TvDashboard';
 import { enableTvMode } from './tv-mode';
 
 const POLL_MS = 3000;
@@ -11,10 +12,11 @@ const RETRY_MS = 5000;
 const post = (body: object) =>
   fetch('/api/auth/tv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
 
-export function TvPairing() {
+export function TvPairing({ refreshMs }: { refreshMs: number }) {
   const t = useT();
   const [code, setCode] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
+  const [connected, setConnected] = useState(false);
 
   useEffect(() => {
     enableTvMode();
@@ -38,7 +40,7 @@ export function TvPairing() {
           const data = (await res.json()) as { ok?: boolean; code?: string; secret?: string };
           if (stopped) return;
           if (data.ok) {
-            window.location.replace('/');
+            setConnected(true);
             return;
           }
           if (data.code && data.secret) {
@@ -61,6 +63,8 @@ export function TvPairing() {
       window.clearTimeout(timer);
     };
   }, []);
+
+  if (connected) return <TvDashboard refreshMs={refreshMs} />;
 
   return (
     <AuthShell title={t('tv.title')} subtitle={t('tv.subtitle')}>
