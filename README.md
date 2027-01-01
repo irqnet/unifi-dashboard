@@ -126,6 +126,17 @@ Under **Users** you create accounts and share one or more status pages with them
 - **View:** a page of its own (`/tv`) that fits on one screen without scrolling: with two or more internet connections, a row numbered like the WAN ports with a blinking dot on the one in use (green for the primary, amber plus a “Failover active” headline with the start time when a backup has taken over), total throughput, the last 24 hours, one tile per VLAN group (up to 8 in a row), key figures, and red notes for offline switches and access points. It refreshes every 10 seconds, or less often if `POLLING_INTERVAL_MS` is much longer. Back leaves the app.
 - **Old TV browsers:** webOS 4 uses Chromium 53, webOS 5 Chromium 68. `legacy-js-loader.cjs` lowers the syntax of all browser code including dependencies, `src/lib/legacy-polyfills.js` adds missing functions, and `postcss-legacy-tv.cjs` generates CSS fallbacks for colours, grid, container queries, flex gaps and `inset`. These run in production builds only, so test old browsers with `npm run build`.
 
+## Android TV app
+
+`android-tv/` contains the same shell for Android TV and Google TV (Android 5 or newer): same view, same read-only access, connected with a code in the same way.
+
+1. **Build the APK** on Debian/Ubuntu: `sudo apt install default-jdk-headless aapt apksigner dalvik-exchange zipalign libandroid-23-java`, then `android-tv/build.sh https://status.example.com` → `android-tv/dist/*.apk`. The address must be reachable from the TV.
+2. **Keep the signing key** `android-tv/release.keystore`, created on the first build and ignored by Git. Android only installs an update signed with the same key, so for an update also raise `versionCode` in `AndroidManifest.xml`.
+3. **Install it** with `adb install <file>.apk`, or open the file from a USB stick in a file manager on the TV and allow installs from unknown sources.
+4. **Connect the TV** with the code shown, as described for LG TVs.
+
+The screen stays on while the app is open. Back leaves the app. If the dashboard cannot be reached, the app tries again every 5 seconds. The page is drawn by *Android System WebView*, so keep that up to date on the TV.
+
 ## Guest Wi-Fi vouchers (Admin → Vouchers)
 
 Issue UniFi hotspot vouchers directly in the dashboard. Functionally modelled on [glenndehaan/unifi-voucher-site](https://github.com/glenndehaan/unifi-voucher-site) (MIT licence, © Glenn de Haan), re-implemented natively here. Admins only, in the admin area under **Vouchers** (the "Vouchers" tab in the dashboard header leads there; old links to `/vouchers` are redirected).

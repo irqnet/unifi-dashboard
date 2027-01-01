@@ -1,5 +1,5 @@
 /**
- * Pairing of TVs (webOS app). The TV asks for a short code and shows it; an admin enters it
+ * Pairing of TVs (webOS and Android TV app). The TV asks for a short code and shows it; an admin enters it
  * in the admin area. The TV polls with its own secret and receives the access exactly once.
  * Open requests live in memory only: after a restart the TV simply asks for a new code.
  */

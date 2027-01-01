@@ -189,7 +189,7 @@ function migrate(db: Database.Database) {
       page_id INTEGER NOT NULL REFERENCES status_pages(id) ON DELETE CASCADE,
       PRIMARY KEY (user_id, page_id)
     );
-    -- TVs paired with the webOS app (read-only access until removed)
+    -- TVs paired with a TV app (read-only access until removed)
     CREATE TABLE IF NOT EXISTS tv_devices (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,

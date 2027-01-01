@@ -51,7 +51,7 @@ function ConnectSheet({ onSave, onCancel }: { onSave: (code: string, name: strin
   );
 }
 
-/** TVs paired with the webOS app (part of the "Users" section). */
+/** TVs paired with a TV app (part of the "Users" section). */
 export function TvSection({ api, reloadSignal, onError }: { api: Api; reloadSignal: number; onError: (e: string | null) => void }) {
   const { t, tag } = useI18n();
   const [tvs, setTvs] = useState<TvRow[]>([]);

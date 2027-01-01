@@ -233,7 +233,7 @@ export const en = {
 
   'tvs.title': 'TVs',
   'tvs.connect': 'Connect TV',
-  'tvs.footer': 'TVs with the webOS app see the full overview without signing in, but cannot change anything. Removing a TV ends its access immediately.',
+  'tvs.footer': 'TVs with the LG or Android TV app see the full overview without signing in, but cannot change anything. Removing a TV ends its access immediately.',
   'tvs.empty': 'No TV connected yet.',
   'tvs.code': 'Code on the TV',
   'tvs.codeHint': 'Open the app on the TV. It shows a code that is valid for 10 minutes. Only enter a code you can see on your own TV.',
@@ -480,7 +480,7 @@ export const de: Record<keyof typeof en, string> = {
 
   'tvs.title': 'Fernseher',
   'tvs.connect': 'Fernseher verbinden',
-  'tvs.footer': 'Fernseher mit der webOS-App sehen die Gesamtansicht ohne Login, können aber nichts ändern. Entfernst du einen Fernseher, endet sein Zugang sofort.',
+  'tvs.footer': 'Fernseher mit der App für LG oder Android TV sehen die Gesamtansicht ohne Login, können aber nichts ändern. Entfernst du einen Fernseher, endet sein Zugang sofort.',
   'tvs.empty': 'Noch kein Fernseher verbunden.',
   'tvs.code': 'Code am Fernseher',
   'tvs.codeHint': 'Öffne die App auf dem Fernseher. Sie zeigt einen Code, der 10 Minuten gilt. Gib nur einen Code ein, den du auf deinem eigenen Fernseher siehst.',

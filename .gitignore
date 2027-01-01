@@ -39,3 +39,6 @@ Thumbs.db
 
 # Tests / Coverage
 coverage/
+
+# Signing key of the Android TV app
+*.keystore
