@@ -185,7 +185,7 @@ html:has(.voucher-print) body {
   display: none;
 }
 
-/* --- LG TV app (classes set by tv-mode.ts) --------------------------------- */
+/* --- TV apps (classes set by tv-mode.ts) --------------------------------- */
 /* 1920 px wide but read from the sofa: enlarge everything (vh does not follow zoom).
    On <html>, because Chromium 68 does not scale rem lengths below a zoomed <body>. */
 html.tv {
@@ -194,6 +194,14 @@ html.tv {
 html.tv body,
 html.tv .min-h-screen {
   min-height: 66.67vh;
+}
+/* Android TV app: zoom depends on the width of the WebView */
+html.tv-android {
+  zoom: var(--tv-zoom);
+}
+html.tv-android body,
+html.tv-android .min-h-screen {
+  min-height: calc(100vh / var(--tv-zoom));
 }
 /* Chromium 68 drops the Tailwind reset for buttons (:where) and aligns the children of flex buttons to the start */
 @layer base {

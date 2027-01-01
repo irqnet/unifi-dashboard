@@ -28,7 +28,7 @@ function readPref(): ThemePref {
 
 function apply(pref: ThemePref) {
   const el = document.documentElement;
-  // LG TVs do not report a preference; dark is easier on the eyes there
+  // TVs do not report a preference; dark is easier on the eyes there
   const dark = pref === 'dark' || (pref === 'system' && (el.classList.contains('tv') || window.matchMedia('(prefers-color-scheme: dark)').matches));
   el.classList.toggle('dark', dark);
   el.classList.toggle('light', !dark);

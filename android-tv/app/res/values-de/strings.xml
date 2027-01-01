@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">UniFi Dashboard</string>
+    <string name="connecting">Verbinde …</string>
+    <string name="retry">Dashboard nicht erreichbar. Neuer Versuch …</string>
+</resources>

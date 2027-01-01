@@ -194,7 +194,7 @@ function LinkTile({ link, failover, live }: { link: WanLinkView; failover: boole
 const card = 'rounded-xl border border-noc-line bg-noc-panel';
 
 /**
- * View of the LG TV app: everything on one screen, readable from the sofa.
+ * View of the TV apps: everything on one screen, readable from the sofa.
  * Only flex and margins, no grid or gap: webOS 4 (Chromium 53) knows neither.
  */
 export function TvDashboard({ refreshMs }: { refreshMs: number }) {
