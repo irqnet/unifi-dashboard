@@ -250,6 +250,16 @@ html.tv *::after {
   animation: none !important;
   transition: none !important;
 }
+/* The one exception: the small dot on the internet connection in use. Opacity only, so nothing is repainted. */
+@keyframes tv-blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+html.tv .tv-blink {
+  animation: tv-blink 1.6s ease-in-out infinite !important;
+  will-change: opacity;
+}
 /* No backdrop-filter either: content would shine through the header */
 html.no-flexgap header {
   background-color: rgb(var(--noc-bg));
