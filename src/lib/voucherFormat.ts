@@ -2,6 +2,7 @@
  * Locale-aware voucher formatting, shared by the server (print page, preset
  * labels) and the client (voucher management).
  */
+import { formatBandwidth } from './format';
 import type { TFunction } from './i18n/translate';
 
 export interface VoucherSpec {
@@ -20,7 +21,7 @@ export function formatDuration(minutes: number, t: TFunction): string {
 }
 
 export function formatKbps(kbps: number): string {
-  return kbps >= 1000 ? `${+(kbps / 1000).toFixed(1)} Mbit/s` : `${kbps} kbit/s`;
+  return formatBandwidth(kbps * 1000);
 }
 
 export function formatMegabytes(mb: number): string {
