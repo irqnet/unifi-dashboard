@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, Globe } from 'lucide-react';
 import { useI18n } from '@/components/i18n/I18nProvider';
-import { formatBps } from '@/lib/format';
+import { formatBandwidth, formatBps } from '@/lib/format';
 import type { MessageKey } from '@/lib/i18n/translate';
 import type { WanLinkView, WanView } from '@/lib/views';
 import { TrafficChart } from './TrafficChart';
@@ -68,7 +68,7 @@ function BandwidthGauge({
           {icon}
           {label}
         </span>
-        <span className="normal-case tracking-normal">{capacity ? t('wan.of', { capacity: formatBps(capacity, 0) }) : `· ${t('wan.capacityUnknown')}`}</span>
+        <span className="normal-case tracking-normal">{capacity ? t('wan.of', { capacity: formatBandwidth(capacity) }) : `· ${t('wan.capacityUnknown')}`}</span>
       </div>
     </div>
   );

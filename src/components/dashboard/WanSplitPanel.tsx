@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Info, PieChart } from 'lucide-react';
 import { useI18n } from '@/components/i18n/I18nProvider';
-import { formatBps } from '@/lib/format';
+import { formatBandwidth, formatBps, formatBpsShort } from '@/lib/format';
 import type { MessageKey } from '@/lib/i18n/translate';
 import { OTHER_ID, wanShares, wanTotals, type Share } from '@/lib/wanTotals';
 import type { GroupView, WanLinkView, WanOtherKind, WanSplitView, WanView } from '@/lib/views';
@@ -13,7 +13,7 @@ type Dir = 'down' | 'up';
 
 const UNIT_KEY = 'ud.wanSplit.unit';
 const ARC = 'M 20 88 A 70 70 0 0 1 160 88';
-/** Scale steps in bit/s: 1-2-5 per decade from 10 kbit/s to 100 Gbit/s. */
+/** Scale steps in bit/s: 1-2-5 per decade from 0.01 to 50,000 Mbit/s. */
 const STEPS = [1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10].flatMap((d) => [d, 2 * d, 5 * d]);
 
 /** End of the gauge scale: next 1-2-5 step above the peak, at most the line capacity. */
@@ -27,9 +27,6 @@ const pctText = (v: number, tag: string) => {
   if (v > 0 && v < 0.1) return `<${(0.1).toLocaleString(tag)} %`;
   return `${v.toLocaleString(tag, { maximumFractionDigits: v > 0 && v < 10 ? 1 : 0 })} %`;
 };
-/** Bandwidth without needless decimals: 1 Gbit/s, 1.15 Gbit/s, 5 Mbit/s. */
-const capText = (bps: number) => formatBps(bps, 2).replace(/(\.\d*?)0+ /, '$1 ').replace('. ', ' ');
-const tickText = (bps: number) => (bps === 0 ? '0' : capText(bps).replace(' Gbit/s', 'G').replace(' Mbit/s', 'M').replace(' kbit/s', 'k'));
 
 /** Linear semicircle gauge with an automatic scale; the arc is split by group colours. */
 function ZoomGauge({
@@ -102,11 +99,11 @@ function ZoomGauge({
           )}
           {[0, 0.5, 1].map((f) => (
             <text key={f} {...tick(f)} fill="rgb(var(--noc-muted))" fontSize="10" textAnchor="middle">
-              {tickText(max * f)}
+              {formatBpsShort(max * f)}
             </text>
           ))}
           <text x="90" y="82" fill="rgb(var(--noc-muted))" fontSize="10" textAnchor="middle">
-            {atLine ? t('wanSplit.scaleLine') : t('wanSplit.scale', { max: capText(max) })}
+            {atLine ? t('wanSplit.scaleLine') : t('wanSplit.scale', { max: formatBandwidth(max) })}
           </text>
         </svg>
       </div>
@@ -119,7 +116,7 @@ function ZoomGauge({
           {label}
         </span>
         <span className="normal-case tracking-normal text-noc-muted">
-          {capacity ? t('wanSplit.ofCapacity', { pct: pctText((total / capacity) * 100, tag), capacity: capText(capacity) }) : t('wan.capacityUnknown')}
+          {capacity ? t('wanSplit.ofCapacity', { pct: pctText((total / capacity) * 100, tag), capacity: formatBandwidth(capacity) }) : t('wan.capacityUnknown')}
         </span>
       </div>
       {capacity ? (
@@ -143,7 +140,7 @@ const BUCKET_LABEL: Record<WanOtherKind, MessageKey> = {
   unassigned: 'wanSplit.b.unassigned',
 };
 
-/** Total WAN throughput with the share of each VLAN group, switchable between bit/s and percent. */
+/** Total WAN throughput with the share of each VLAN group, switchable between Mbit/s and percent. */
 export function WanSplitPanel({ wan, links, groups, split }: { wan: WanView; links: WanLinkView[]; groups: GroupView[]; split?: WanSplitView }) {
   const { t, tag } = useI18n();
   const [unit, setUnitState] = useState<Unit>('bps');
@@ -185,7 +182,7 @@ export function WanSplitPanel({ wan, links, groups, split }: { wan: WanView; lin
 
   const cells = (r: { down: number; up: number }, muted = false) =>
     (['down', 'up'] as const).map((d) => (
-      <span key={d} className={`w-[94px] whitespace-nowrap text-right @md:w-[104px] font-mono tabular-nums ${muted ? 'text-noc-muted' : 'text-noc-text'}`}>
+      <span key={d} className={`w-[102px] whitespace-nowrap text-right @md:w-[104px] font-mono tabular-nums ${muted ? 'text-noc-muted' : 'text-noc-text'}`}>
         <span className="text-noc-muted">{d === 'down' ? '↓' : '↑'}</span> {fmt(r[d], d)}
       </span>
     ));

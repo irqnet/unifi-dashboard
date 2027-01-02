@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, History } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useI18n } from '@/components/i18n/I18nProvider';
-import { formatBps, formatBpsShort } from '@/lib/format';
+import { formatBps, formatBpsShort, formatMbitValue } from '@/lib/format';
 import { historySeries, type HistoryPoint, type Series } from '@/lib/historySeries';
 import type { GroupView } from '@/lib/views';
 import { OTHER_ID } from '@/lib/wanTotals';
@@ -181,8 +181,8 @@ export function HistoryPanel({ site, groups }: { site: string; groups: GroupView
                     {s.name}
                   </span>
                 </span>
-                <span className="w-16 text-right font-mono tabular-nums text-noc-text">{formatBpsShort(avg)}</span>
-                <span className="w-16 text-right font-mono tabular-nums text-noc-muted">{formatBpsShort(peak)}</span>
+                <span className="w-16 text-right font-mono tabular-nums text-noc-text">{formatMbitValue(avg)}</span>
+                <span className="w-16 text-right font-mono tabular-nums text-noc-muted">{formatMbitValue(peak)}</span>
               </li>
             ))}
           </ul>

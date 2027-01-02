@@ -1,26 +1,32 @@
-export function formatBps(bps: number | null | undefined, digits = 1): string {
-  if (bps === null || bps === undefined || !Number.isFinite(bps)) return '–';
-  const units = ['bit/s', 'kbit/s', 'Mbit/s', 'Gbit/s', 'Tbit/s'];
-  let v = Math.max(0, bps);
-  let i = 0;
-  while (v >= 1000 && i < units.length - 1) {
-    v /= 1000;
-    i++;
-  }
-  return `${v.toFixed(i === 0 ? 0 : v >= 100 ? 0 : digits)} ${units[i]}`;
+/**
+ * Throughput is always shown in Mbit/s, so that values can be compared at a glance.
+ * Two decimals below 10, one below 100, none above; traffic too small for that reads "<0.01".
+ */
+export function formatMbitValue(bps: number): string {
+  const v = Math.max(0, bps) / 1e6;
+  if (v === 0) return '0';
+  if (v < 0.005) return '<0.01';
+  return v.toFixed(v >= 99.95 ? 0 : v >= 9.995 ? 1 : 2);
 }
 
-/** Short form for chart axes */
+export function formatBps(bps: number | null | undefined): string {
+  if (bps === null || bps === undefined || !Number.isFinite(bps)) return '–';
+  return `${formatMbitValue(bps)} Mbit/s`;
+}
+
+/** Plain Mbit/s number without needless decimals, for chart axes and scales (0.005, 2.5, 1150) */
 export function formatBpsShort(bps: number): string {
-  if (bps >= 1e9) return `${(bps / 1e9).toFixed(1)}G`;
-  if (bps >= 1e6) return `${(bps / 1e6).toFixed(bps >= 1e8 ? 0 : 1)}M`;
-  if (bps >= 1e3) return `${Math.round(bps / 1e3)}k`;
-  return `${Math.round(bps)}`;
+  return String(+(bps / 1e6).toFixed(3));
+}
+
+/** Configured bandwidth without needless decimals: 5 Mbit/s, 1000 Mbit/s */
+export function formatBandwidth(bps: number): string {
+  return `${formatBpsShort(bps)} Mbit/s`;
 }
 
 export function formatMbps(mbps: number | null | undefined): string {
   if (mbps === null || mbps === undefined) return '–';
-  return formatBps(mbps * 1e6, 0);
+  return formatBps(mbps * 1e6);
 }
 
 export function formatUptime(seconds: number | null | undefined): string {
