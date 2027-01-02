@@ -1,17 +1,16 @@
 /**
  * Throughput is always shown in Mbit/s, so that values can be compared at a glance.
- * Two decimals below 10, one below 100, none above; traffic too small for that reads "<0.01".
+ * Two decimals below 10, one below 100, none above; less than 1 Mbit/s is only a dash.
  */
-export function formatMbitValue(bps: number): string {
-  const v = Math.max(0, bps) / 1e6;
-  if (v === 0) return '0';
-  if (v < 0.005) return '<0.01';
+export function formatMbitValue(bps: number | null | undefined): string {
+  if (bps === null || bps === undefined || !Number.isFinite(bps) || bps < 1e6) return '–';
+  const v = bps / 1e6;
   return v.toFixed(v >= 99.95 ? 0 : v >= 9.995 ? 1 : 2);
 }
 
 export function formatBps(bps: number | null | undefined): string {
-  if (bps === null || bps === undefined || !Number.isFinite(bps)) return '–';
-  return `${formatMbitValue(bps)} Mbit/s`;
+  const value = formatMbitValue(bps);
+  return value === '–' ? value : `${value} Mbit/s`;
 }
 
 /** Plain Mbit/s number without needless decimals, for chart axes and scales (0.005, 2.5, 1150) */
